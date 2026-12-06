@@ -5,6 +5,7 @@ FF.Modals = (() => {
   const TEMPLATES = FF.TEMPLATES;
   const modalOpeners = new Map();
   const modalKeyHandlers = new Map();
+  const confirmationCleanups = new Map();
 
   function getModalFocusable(modal) {
     return [...modal.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true');
@@ -46,6 +47,7 @@ FF.Modals = (() => {
   function closeModal(modalId) {
     const modal = document.getElementById(modalId);
     const overlay = document.getElementById('modal-overlay');
+    if (modalId === 'modal-confirm') confirmationCleanups.get(modalId)?.();
     if (modal) modal.hidden = true;
     if (modal && modalKeyHandlers.has(modalId)) {
       modal.removeEventListener('keydown', modalKeyHandlers.get(modalId));
@@ -62,6 +64,7 @@ FF.Modals = (() => {
   }
 
   function closeAllModals() {
+    confirmationCleanups.get('modal-confirm')?.();
     const openers = [...modalOpeners.values()];
     document.querySelectorAll('.modal').forEach(modal => {
       const handler = modalKeyHandlers.get(modal.id);
@@ -85,6 +88,8 @@ FF.Modals = (() => {
     const titleEl = document.getElementById('modal-confirm-title');
     const okBtn = document.getElementById('modal-confirm-ok');
     const cancelBtn = document.getElementById('modal-confirm-cancel');
+    if (!modal || !okBtn || !cancelBtn) return;
+    if (!modal.hidden) closeModal('modal-confirm');
 
     if (titleEl) titleEl.textContent = title;
     if (msgEl) msgEl.textContent = message;
@@ -102,11 +107,13 @@ FF.Modals = (() => {
     const handleCancel = () => { cleanup(); closeModal('modal-confirm'); };
 
     function cleanup() {
-      okBtn && okBtn.removeEventListener('click', handleOk);
-      cancelBtn && cancelBtn.removeEventListener('click', handleCancel);
+      okBtn.removeEventListener('click', handleOk);
+      cancelBtn.removeEventListener('click', handleCancel);
+      confirmationCleanups.delete('modal-confirm');
     }
 
-    okBtn && okBtn.addEventListener('click', handleOk);
+    confirmationCleanups.set('modal-confirm', cleanup);
+    okBtn.addEventListener('click', handleOk);
     cancelBtn && cancelBtn.addEventListener('click', handleCancel);
   }
 
@@ -383,6 +390,20 @@ FF.Modals = (() => {
     });
   }
 
+  function getSavedTemplates() {
+    try {
+      const raw = localStorage.getItem('ff_custom_templates');
+      const templates = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(templates)) return [];
+      return templates.filter(template => {
+        if (!template || typeof template.name !== 'string' || !template.name.trim() || template.name.length > 100 || !Array.isArray(template.elements)) return false;
+        return FF.Validation.validateImport({ formConfig: template.formConfig, elements: template.elements, activeTheme: template.activeTheme || 'default' }, { strict: true }).valid;
+      });
+    } catch (error) {
+      return [];
+    }
+  }
+
   function renderTemplatesModal() {
     const body = document.getElementById('modal-templates-body');
     if (!body) return;
@@ -409,7 +430,10 @@ FF.Modals = (() => {
       </div>
     `).join('');
 
-    body.innerHTML = `${saveAsSection}<div class="template-grid">${templateGrid}</div><div id="template-preview-area" class="template-preview-area" style="display:none"></div>`;
+    const customTemplates = getSavedTemplates();
+    const customTemplateGrid = customTemplates.map((tpl, i) => '<div class="template-card" data-custom-template="' + i + '"><div class="template-card__icon">' + getTemplateIcon('Saved') + '</div><div class="template-card__info"><h4 class="template-card__name">' + FF.Safe.escapeHtml(tpl.name) + '</h4><p class="template-card__desc">' + FF.Safe.escapeHtml(tpl.formConfig.title || 'Saved form') + '</p><div class="template-card__actions"><button class="btn btn--primary btn--sm" data-load-custom-tpl="' + i + '">Use Template</button></div></div></div>').join('');
+    const customTemplateSection = customTemplateGrid ? '<section class="settings-section settings-section--full"><h3 class="settings-section__title">Saved Templates</h3><div class="template-grid">' + customTemplateGrid + '</div></section>' : '';
+    body.innerHTML = saveAsSection + '<div class="template-grid">' + templateGrid + '</div>' + customTemplateSection + '<div id="template-preview-area" class="template-preview-area" style="display:none"></div>';
 
     body.querySelectorAll('[data-load-tpl]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -433,6 +457,23 @@ FF.Modals = (() => {
         } else {
           doLoad();
         }
+      });
+    });
+
+    body.querySelectorAll('[data-load-custom-tpl]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tpl = customTemplates[Number(btn.getAttribute('data-load-custom-tpl'))];
+        if (!tpl) return;
+        const validation = FF.Validation.validateImport({ formConfig: tpl.formConfig, elements: tpl.elements, activeTheme: tpl.activeTheme || 'default' }, { strict: true });
+        if (!validation.valid) { announce('Saved template could not be loaded: ' + validation.errors.join(' ')); return; }
+        const elements = tpl.elements.map((element, i) => Object.assign({}, element, { order: i }));
+        const doLoad = () => {
+          FF.dispatch({ type: FF.ACTIONS.LOAD_TEMPLATE, formConfig: tpl.formConfig, elements, theme: tpl.activeTheme || 'default', name: tpl.name });
+          closeModal('modal-templates');
+          announce('Template "' + tpl.name + '" loaded');
+        };
+        if (FF.appState.elements.length > 0) confirm('Loading a template will replace your current form. Continue?', doLoad);
+        else doLoad();
       });
     });
 
@@ -468,6 +509,7 @@ FF.Modals = (() => {
         name,
         formConfig: FF.appState.formConfig,
         elements: FF.appState.elements,
+        activeTheme: FF.appState.activeTheme,
         savedAt: new Date().toISOString(),
       });
       try { localStorage.setItem('ff_custom_templates', JSON.stringify(inlineTemplates)); }
@@ -561,9 +603,6 @@ FF.Modals = (() => {
     });
     document.getElementById('modal-history-close')?.addEventListener('click', () => closeModal('modal-history'));
 
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') closeAllModals();
-    });
   }
 
   return { init, confirm, openModal, closeModal, closeAllModals };

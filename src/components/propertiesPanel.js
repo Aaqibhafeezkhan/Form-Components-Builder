@@ -2,12 +2,17 @@ window.FF = window.FF || {};
 
 FF.PropertiesPanel = (() => {
   let activeTab = 'general';
-  let debounceTimer = null;
+  const debounceTimers = new WeakMap();
   let currentElementId = null;
 
-  function debounce(fn, delay) {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(fn, delay || FF.PROP_DEBOUNCE);
+  function debounce(input, fn, delay) {
+    const previous = debounceTimers.get(input);
+    if (previous) clearTimeout(previous);
+    const timer = setTimeout(() => {
+      debounceTimers.delete(input);
+      fn();
+    }, delay || FF.PROP_DEBOUNCE);
+    debounceTimers.set(input, timer);
   }
 
   function dispatch(id, props, extra) {
@@ -291,7 +296,7 @@ FF.PropertiesPanel = (() => {
         let val = input.type === 'checkbox' ? input.checked :
                   prop === 'options'        ? input.value.split('\n').map(s => s.trim()).filter(Boolean) :
                   input.value;
-        debounce(() => dispatch(el.id, { [prop]: val }));
+        debounce(input, () => dispatch(el.id, { [prop]: val }));
       };
       input.addEventListener('input', handler);
       input.addEventListener('change', handler);
@@ -301,14 +306,14 @@ FF.PropertiesPanel = (() => {
       const prop = input.getAttribute('data-validprop');
       input.addEventListener('input', () => {
         const val = input.value === '' ? undefined : (['min','max','minLength','maxLength'].includes(prop) ? Number(input.value) : input.value);
-        debounce(() => dispatch(el.id, { validation: { [prop]: val } }));
+        debounce(input, () => dispatch(el.id, { validation: { [prop]: val } }));
       });
     });
 
     panelContent.querySelectorAll('[data-metaprop]').forEach(input => {
       const prop = input.getAttribute('data-metaprop');
       input.addEventListener('input', () => {
-        debounce(() => dispatch(el.id, null, { meta: { [prop]: input.value } }));
+        debounce(input, () => dispatch(el.id, null, { meta: { [prop]: input.value } }));
       });
     });
 

@@ -3,15 +3,26 @@ FF.Validation = (() => {
   const TYPES = new Set(['text','textarea','email','number','dropdown','checkbox','radio','date','multi-select','checkbox-group','time','file','rating','toggle','slider','signature','tel','url','hidden','section-header','divider','rich-text']);
   const OPS = new Set(['equals','not_equals','contains','is_empty','is_not_empty']);
   const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-  const isEmpty = value => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+  const isEmpty = value => value === undefined || value === null || value === '' || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0);
   const stringWithin = (object,key,max) => object[key] === undefined || (typeof object[key] === 'string' && object[key].length <= max);
   function validateField(element, value) {
     const props = isObject(element && element.props) ? element.props : {};
     const rules = isObject(props.validation) ? props.validation : {};
     const label = props.label || 'This field';
     const fail = message => ({ valid: false, message: rules.customMessage || message });
-    if (props.required && isEmpty(value)) return fail(label + ' is required.');
+    const booleanField = ['checkbox','toggle'].includes(element && element.type);
+    const checked = value === true || value === 1 || value === 'true';
+    if (props.required && (isEmpty(value) || (booleanField && !checked))) return fail(label + ' is required.');
     if (isEmpty(value)) return { valid: true, message: '' };
+    if (element.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim())) return fail(label + ' must be a valid email address.');
+    if (element.type === 'url') {
+      try {
+        const url = new URL(String(value).trim());
+        if (!['http:','https:'].includes(url.protocol) || !url.hostname) throw new Error('Invalid URL');
+      } catch (error) {
+        return fail(label + ' must be a valid HTTP or HTTPS URL.');
+      }
+    }
     const text = Array.isArray(value) ? value.join(',') : String(value);
     if (rules.minLength !== undefined && text.length < Number(rules.minLength)) return fail(label + ' is too short.');
     if (rules.maxLength !== undefined && text.length > Number(rules.maxLength)) return fail(label + ' is too long.');

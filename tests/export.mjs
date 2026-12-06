@@ -48,3 +48,9 @@ test('invalid patterns are omitted from JSON Schema',()=>{
  const state=makeState('Invalid','Pattern'); state.elements[0].props.validation.pattern='[';
  assert.equal(JSON.parse(FF.Export.buildJsonSchema(state)).properties['field-1'].pattern,undefined);
 });
+
+test('React JSX keeps native validation enabled and requires radio groups',()=>{
+ const jsx=FF.Export.buildReactJsx({formConfig:{title:'Survey'},elements:[{id:'choice',type:'radio',props:{label:'Choice',required:true,options:['One','Two']}}]});
+ assert.doesNotMatch(jsx,/noValidate/);
+ assert.match(jsx,/<input type="radio"[^>]*required=\{true\}/);
+});
