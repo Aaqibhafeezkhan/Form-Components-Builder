@@ -150,6 +150,90 @@ try {
   await exportedPage.locator('#main-form button[type="submit"]').click();
   assert.equal(await exportedPage.locator('#success-msg').isVisible(), true, 'exported HTML should show success only after validation');
 
+  await page.locator('#modal-export-close').click();
+
+  await page.evaluate(() => {
+    window.FF.appState = window.FF.createInitialState();
+    window.FF.appState.elements = [{ id: 'debounce-field', type: 'text', order: 0, props: { label: 'Original', placeholder: 'Original placeholder', validation: {} } }];
+    window.FF.dispatch({ type: window.FF.ACTIONS.SELECT_ELEMENT, id: 'debounce-field' });
+  });
+  await page.evaluate(() => {
+    const label = document.querySelector('#properties-panel-content [data-prop="label"]');
+    const placeholder = document.querySelector('#properties-panel-content [data-prop="placeholder"]');
+    label.value = 'Updated Label';
+    label.dispatchEvent(new Event('input', { bubbles: true }));
+    placeholder.value = 'Updated Placeholder';
+    placeholder.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.FF.appState.elements[0].props.label), 'Updated Label');
+  assert.equal(await page.evaluate(() => window.FF.appState.elements[0].props.placeholder), 'Updated Placeholder');
+
+  await page.evaluate(() => {
+    window.FF.appState = window.FF.createInitialState();
+    window.FF.appState.formConfig.title = 'Required boolean smoke test';
+    window.FF.appState.elements = [
+      { id: 'required-checkbox', type: 'checkbox', props: { label: 'Consent', required: true, defaultValue: false, validation: {} } },
+      { id: 'required-toggle', type: 'toggle', props: { label: 'Alerts', required: true, defaultValue: false, validation: {} } }
+    ];
+  });
+  await page.locator('#btn-preview').click();
+  await page.locator('#preview-form button[type="submit"]').click();
+  assert.equal(await page.locator('#preview-success-msg').isVisible(), false);
+  assert.equal(await page.locator('.preview-field-error').count(), 2);
+  await page.locator('#pv-required-checkbox').check();
+  await page.locator('#pv-required-toggle').check();
+  await page.locator('#preview-form button[type="submit"]').click();
+  assert.equal(await page.locator('#preview-success-msg').isVisible(), true);
+  await page.locator('#modal-preview-close').click();
+
+  await page.evaluate(() => {
+    window.FF.appState = window.FF.createInitialState();
+    window.FF.appState.elements = [
+      { id: 'controller', type: 'checkbox', props: { label: 'Controller', defaultValue: true, validation: {} } },
+      { id: 'choices', type: 'checkbox-group', props: { label: 'Choices', options: ['One', 'Two'], validation: {} }, conditionalLogic: { enabled: true, logicOperator: 'AND', rules: [{ field: 'controller', operator: 'equals', value: 'true', action: 'disable' }] } }
+    ];
+  });
+  await page.locator('#btn-preview').click();
+  const groupedInputs = page.locator('input[name="pv-choices"]');
+  assert.equal(await groupedInputs.count(), 2);
+  assert.equal(await groupedInputs.nth(0).isDisabled(), true);
+  assert.equal(await groupedInputs.nth(1).isDisabled(), true);
+  await page.locator('#pv-controller').uncheck();
+  assert.equal(await groupedInputs.nth(0).isDisabled(), false);
+  assert.equal(await groupedInputs.nth(1).isDisabled(), false);
+  await page.locator('#modal-preview-close').click();
+
+  await page.evaluate(() => {
+    window.firstConfirmCount = 0;
+    window.secondConfirmCount = 0;
+    window.FF.Modals.confirm('Dismiss with Escape', () => { window.firstConfirmCount += 1; });
+  });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.FF.Modals.confirm('Confirm current action', () => { window.secondConfirmCount += 1; }));
+  await page.locator('#modal-confirm-ok').click();
+  assert.deepEqual(await page.evaluate(() => [window.firstConfirmCount, window.secondConfirmCount]), [0, 1]);
+
+  await page.evaluate(() => window.FF.Modals.confirm('Dismiss with backdrop', () => { window.firstConfirmCount += 1; }));
+  await page.evaluate(() => document.getElementById('modal-overlay').click());
+  await page.evaluate(() => window.FF.Modals.confirm('Confirm after backdrop', () => { window.secondConfirmCount += 1; }));
+  await page.locator('#modal-confirm-ok').click();
+  assert.deepEqual(await page.evaluate(() => [window.firstConfirmCount, window.secondConfirmCount]), [0, 2]);
+
+  await page.evaluate(() => {
+    window.FF.appState = window.FF.createInitialState();
+    window.FF.appState.formConfig.title = 'Saved template form';
+    window.FF.appState.elements = [{ id: 'saved-template-field', type: 'text', order: 0, props: { label: 'Saved Name', validation: {} } }];
+  });
+  await page.locator('#btn-templates').click();
+  await page.locator('#template-save-name').fill('Saved Browser Template');
+  await page.locator('#btn-save-template').click();
+  await page.locator('#btn-templates').click();
+  assert.equal(await page.locator('[data-load-custom-tpl="0"]').isVisible(), true);
+  await page.locator('[data-load-custom-tpl="0"]').click();
+  assert.equal(await page.evaluate(() => window.FF.appState.formConfig.title), 'Saved template form');
+  assert.equal(await page.evaluate(() => window.FF.appState.elements[0].props.label), 'Saved Name');
+
   assert.deepEqual(pageErrors, [], 'application should not throw browser runtime errors');
   console.log('Browser smoke tests passed: desktop, tablet, mobile drawers, preview defaults/reset, QR export, generated HTML validation.');
 } finally {

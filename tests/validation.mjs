@@ -34,3 +34,21 @@ test('sample form passes strict import and all exporters',()=>{
  assert.doesNotThrow(()=>FF.Export.buildReactJsx(state));
  assert.doesNotThrow(()=>FF.Export.buildJsonSchema(state));
 });
+
+test('required checkbox and toggle fields must be enabled',()=>{
+ for(const type of ['checkbox','toggle']){
+  const field={type,props:{label:type,required:true,validation:{}}};
+  assert.equal(FF.Validation.validateField(field,false).valid,false);
+  assert.equal(FF.Validation.validateField(field,true).valid,true);
+  field.props.required=false;
+  assert.equal(FF.Validation.validateField(field,false).valid,true);
+ }
+});
+test('required text rejects whitespace and email and URL formats are validated',()=>{
+ const requiredText={type:'text',props:{label:'Name',required:true,validation:{}}};
+ assert.equal(FF.Validation.validateField(requiredText,'   ').valid,false);
+ assert.equal(FF.Validation.validateField({type:'email',props:{label:'Email',validation:{}}},'invalid-email').valid,false);
+ assert.equal(FF.Validation.validateField({type:'email',props:{label:'Email',validation:{}}},'person@example.com').valid,true);
+ assert.equal(FF.Validation.validateField({type:'url',props:{label:'Website',validation:{}}},'not a url').valid,false);
+ assert.equal(FF.Validation.validateField({type:'url',props:{label:'Website',validation:{}}},'https://example.com').valid,true);
+});

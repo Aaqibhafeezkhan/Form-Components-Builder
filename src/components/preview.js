@@ -47,11 +47,17 @@ FF.Preview = (() => {
       fieldWrap.style.display = logic.visible ? '' : 'none';
       fieldWrap.setAttribute('aria-hidden', logic.visible ? 'false' : 'true');
 
-      const input = fieldWrap.querySelector('input,select,textarea');
-      if (input) {
-        input.disabled = !!logic.disabled;
-        if (logic.required !== undefined) input.required = logic.required;
-      }
+      const controls = fieldWrap.querySelectorAll('input,select,textarea,button,canvas');
+      controls.forEach(control => {
+        if ('disabled' in control) control.disabled = !!logic.disabled;
+        if (control.matches('input,select,textarea')) control.required = !!logic.required && el.type !== 'checkbox-group';
+        if (control.tagName === 'CANVAS') {
+          control.setAttribute('aria-disabled', String(!!logic.disabled));
+          control.style.pointerEvents = logic.disabled ? 'none' : '';
+        }
+      });
+      const fieldset = fieldWrap.querySelector('fieldset');
+      if (fieldset) fieldset.setAttribute('aria-required', String(!!logic.required));
     });
   }
 
@@ -504,7 +510,7 @@ FF.Preview = (() => {
         const input = wrap.querySelector(`[data-pid="${id}"]`);
         if (input) input.checked = Boolean(value);
       } else if (type === 'radio') {
-        const radio = wrap.querySelector(`input[value="${value}"]`);
+        const radio = [...wrap.querySelectorAll('input[type="radio"]')].find(input => input.value === String(value));
         if (radio) radio.checked = true;
       } else if (type === 'checkbox-group') {
         wrap.querySelectorAll(`input[name="pv-${id}"]`).forEach(cb => {
@@ -518,7 +524,7 @@ FF.Preview = (() => {
           });
         }
       } else if (type === 'rating') {
-        const radio = wrap.querySelector(`input[value="${value}"]`);
+        const radio = [...wrap.querySelectorAll('input[type="radio"]')].find(input => input.value === String(value));
         if (radio) {
           radio.checked = true;
           const stars = wrap.querySelectorAll('.preview-star');

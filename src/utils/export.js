@@ -121,7 +121,7 @@ FF.Export = (() => {
       }
       if(el.type==='checkbox') return '      <div className="field-wrap field-wrap--check">\n        <input type="checkbox" id='+q(id)+' name='+q(id)+req+' />\n        <label htmlFor='+q(id)+'>'+q(label)+'</label>\n      </div>';
       if(el.type==='radio') {
-        const radios=(Array.isArray(p.options)?p.options:[]).map(o=>'          <label><input type="radio" name='+q(id)+' value='+q(o)+' /> {'+JSON.stringify(String(o)).replace(/\//g,'\\u002f')+'}</label>').join('\n');
+        const radios=(Array.isArray(p.options)?p.options:[]).map((o,i)=>'          <label><input type="radio" name='+q(id)+' value='+q(o)+(i===0&&p.required?' required={true}':'')+' /> {'+JSON.stringify(String(o)).replace(/\//g,'\\u002f')+'}</label>').join('\n');
         return '      <div className="field-wrap">\n        <fieldset><legend>'+q(label)+'</legend>\n'+radios+'\n        </fieldset>\n      </div>';
       }
       if(el.type==='date') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="date" id='+q(id)+' name='+q(id)+req+' />\n      </div>';
@@ -134,7 +134,7 @@ FF.Export = (() => {
     if(!component) component='GeneratedForm';
     if(/^\d/.test(component)) component='Form'+component;
     if(!component.endsWith('Form')) component+='Form';
-    return 'import React, { useState } from "react";\n\nexport default function '+component+'() {\n  const [submitted, setSubmitted] = useState(false);\n\n  const handleSubmit = (e) => {\n    e.preventDefault();\n    setSubmitted(true);\n  };\n\n  if (submitted) {\n    return <div className="success">'+q(cfg.successMessage||'Thank you!')+'</div>;\n  }\n\n  return (\n    <form onSubmit={handleSubmit} noValidate>\n      <h2>'+q(cfg.title||'')+'</h2>\n      '+(cfg.description?'<p className="form-desc">'+q(cfg.description)+'</p>':'')+'\n'+fieldJsx+'\n      <button type="submit">'+q(cfg.submitLabel||'Submit')+'</button>\n    </form>\n  );\n}';
+    return 'import React, { useState } from "react";\n\nexport default function '+component+'() {\n  const [submitted, setSubmitted] = useState(false);\n\n  const handleSubmit = (e) => {\n    e.preventDefault();\n    setSubmitted(true);\n  };\n\n  if (submitted) {\n    return <div className="success">'+q(cfg.successMessage||'Thank you!')+'</div>;\n  }\n\n  return (\n    <form onSubmit={handleSubmit}>\n      <h2>'+q(cfg.title||'')+'</h2>\n      '+(cfg.description?'<p className="form-desc">'+q(cfg.description)+'</p>':'')+'\n'+fieldJsx+'\n      <button type="submit">'+q(cfg.submitLabel||'Submit')+'</button>\n    </form>\n  );\n}';
   }
 
   function buildFormJson(state) {

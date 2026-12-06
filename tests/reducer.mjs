@@ -18,6 +18,13 @@ test('remove, move, duplicate, undo, redo and clear work',()=>{
  assert.deepEqual(Array.from(FF.appState.elements,x=>x.order),[0,1]);
  act('UNDO'); act('REDO'); act('CLEAR_CANVAS'); assert.equal(FF.appState.elements.length,0);
 });
+test('UPDATE_ELEMENT initializes missing metadata before recording edits',()=>{
+ reset();
+ FF.appState.elements=[{id:'legacy',type:'text',order:0,props:{label:'Legacy',validation:{}}}];
+ act('UPDATE_ELEMENT',{id:'legacy',props:{placeholder:'Updated'}});
+ assert.equal(FF.appState.elements[0].props.placeholder,'Updated');
+ assert.equal(typeof FF.appState.elements[0].meta.updatedAt,'string');
+});
 test('undo history is capped and import replaces form state',()=>{
  reset(); for(let i=0;i<60;i++) act('ADD_ELEMENT',{element:el('field-'+i)});
  assert.equal(FF.appState.undoStack.length,FF.MAX_HISTORY);

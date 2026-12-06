@@ -117,9 +117,7 @@ FF.dispatch = function dispatch(action) {
         if (action.conditionalLogic !== undefined) {
           state.elements[elIdx].conditionalLogic = action.conditionalLogic;
         }
-        if (action.meta !== undefined) {
-          state.elements[elIdx].meta = Object.assign({}, state.elements[elIdx].meta, action.meta);
-        }
+        state.elements[elIdx].meta = Object.assign({}, state.elements[elIdx].meta, action.meta);
         state.elements[elIdx].meta.updatedAt = new Date().toISOString();
         state.isDirty = true;
         logActivity('Updated element: ' + state.elements[elIdx].props.label);
