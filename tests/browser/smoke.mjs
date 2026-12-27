@@ -171,6 +171,32 @@ try {
 
   await page.evaluate(() => {
     window.FF.appState = window.FF.createInitialState();
+    window.FF.appState.elements = [
+      { id: 'helper-name', type: 'text', props: { label: 'Name', helperText: 'Enter your full name', required: true, validation: {} } },
+      { id: 'helper-choice', type: 'dropdown', props: { label: 'Choice', helperText: 'Choose a color', options: ['Blue'], validation: {} } },
+      { id: 'helper-notes', type: 'textarea', props: { label: 'Notes', helperText: 'Optional details', validation: {} } },
+      { id: 'helper-empty', type: 'text', props: { label: 'No help', validation: {} } },
+    ];
+  });
+  await page.locator('#btn-preview').click();
+  for (const field of ['name', 'choice', 'notes']) {
+    const control = page.locator('#pv-helper-' + field);
+    const helperId = 'ff-preview-helper:helper-' + field;
+    assert.equal(await control.getAttribute('aria-describedby'), helperId);
+    assert.equal(await page.locator('[id="' + helperId + '"]').count(), 1);
+  }
+  assert.equal(await page.locator('#pv-helper-empty').getAttribute('aria-describedby'), null);
+  const nameControl = page.locator('#pv-helper-name');
+  await page.locator('#preview-form button[type="submit"]').click();
+  const errorId = await page.locator('.preview-field-error').getAttribute('id');
+  assert.equal(await nameControl.getAttribute('aria-describedby'), 'ff-preview-helper:helper-name ' + errorId);
+  await nameControl.fill('Example Person');
+  await page.locator('#preview-form button[type="submit"]').click();
+  assert.equal(await nameControl.getAttribute('aria-describedby'), 'ff-preview-helper:helper-name');
+  await page.locator('#modal-preview-close').click();
+
+  await page.evaluate(() => {
+    window.FF.appState = window.FF.createInitialState();
     window.FF.appState.formConfig.title = 'Required boolean smoke test';
     window.FF.appState.elements = [
       { id: 'required-checkbox', type: 'checkbox', props: { label: 'Consent', required: true, defaultValue: false, validation: {} } },
