@@ -1,10 +1,8 @@
 # Form Components Builder
 
-FormForge is a browser-based form builder for composing, validating, previewing and exporting form definitions.
+Form Components Builder is a browser-based tool for composing, validating, previewing and exporting reusable form definitions.
 
-[![Deploy](https://github.com/Aaqibhafeezkhan/Form-Components-Builder/actions/workflows/deploy.yml/badge.svg)](https://github.com/Aaqibhafeezkhan/Form-Components-Builder/actions/workflows/deploy.yml)
-
-Form Components Builder runs in the browser and stores form definitions in localStorage. It has no server-side submission endpoint and does not transmit form responses.
+The application runs locally in the browser and stores form definitions in localStorage. It has no server-side form-submission endpoint and does not transmit form responses.
 
 ## Try it in 60 seconds
 
@@ -33,7 +31,7 @@ The interface includes ARIA labels and live regions, keyboard shortcuts, focus m
 
 ## Architecture
 
-The application uses classic scripts that share the `window.FF` namespace. User actions dispatch to the reducer, state changes trigger rendering and a debounced localStorage save.
+The application uses classic scripts that share the `window.FF` namespace. User actions dispatch to the reducer, state changes trigger rendering, and a debounced save persists changes in localStorage.
 
 ```mermaid
 flowchart TD
@@ -50,11 +48,11 @@ See [Architecture](docs/ARCHITECTURE.md) for the module map and data flow.
 ## Security model
 
 | Control | Implementation | Verification |
-|---|---|---|
+| --- | --- | --- |
 | HTML output encoding | `src/utils/safe.js`, `FF.Safe.escapeHtml` | Node regression tests |
-| Import key, shape and conditional-reference checks | `src/utils/safe.js`, `FF.Safe.hasDangerousKeys`; `src/utils/validation.js`, `validateImport` | Node regression tests |
-| Strict import limits and field constraints | `src/utils/validation.js`, `validateImport` | Node regression tests |
-| Custom CSS policy | `src/utils/safe.js`, `checkCustomCss`; `src/components/toolbar.js`, `applyCustomCss` | Reviewed, not covered by tests |
+| Import key, shape and conditional-reference checks | `src/utils/safe.js` and `src/utils/validation.js` | Node regression tests |
+| Strict import limits and field constraints | `src/utils/validation.js` | Node regression tests |
+| Custom CSS policy | `src/utils/safe.js` and `src/components/toolbar.js` | Reviewed, not covered by tests |
 | Redirect URL validation | `src/utils/safe.js`, `isSafeRedirectUrl` | Existing unit test |
 
 ## Run locally and test
@@ -68,6 +66,8 @@ npm test
 
 Open `http://localhost:8080`. The application loads highlight.js and qrcode.js from cdnjs and Inter from Google Fonts.
 
+The browser smoke test uses Playwright, which is not a runtime dependency. See [CONTRIBUTING.md](CONTRIBUTING.md) for its local setup.
+
 ## Limitations
 
 - Form data and saved templates remain in the current browser.
@@ -78,7 +78,7 @@ Open `http://localhost:8080`. The application loads highlight.js and qrcode.js f
 - QR generation is limited to about 2.9 KB; use the JSON download for larger forms.
 - Pathological regular expressions may still take time to evaluate.
 - CDN assets require a network connection.
-- Automated browser tests are not included; browser versions are not represented as a tested compatibility matrix.
+- Automated browser tests are not a tested browser-version compatibility matrix.
 - Supported legacy unversioned local form payloads are normalized to the current storage envelope on the next successful save; unknown future schema versions remain untouched.
 
 ## Roadmap
@@ -89,9 +89,13 @@ Open `http://localhost:8080`. The application loads highlight.js and qrcode.js f
 - Add optional submission webhook integrations.
 - Add interface and template internationalization.
 
-## Contributing
+## Contributing and community
 
-See [Contributing](CONTRIBUTING.md). Sign commits with the Developer Certificate of Origin using `git commit -s`.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security policy](SECURITY.md)
+- [Support](SUPPORT.md)
 
 ## Author
 
