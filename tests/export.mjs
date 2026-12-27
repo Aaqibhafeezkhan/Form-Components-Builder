@@ -54,3 +54,39 @@ test('React JSX keeps native validation enabled and requires radio groups',()=>{
  assert.doesNotMatch(jsx,/noValidate/);
  assert.match(jsx,/<input type="radio"[^>]*required=\{true\}/);
 });
+
+const themeHtml=theme=>FF.Export.buildHtml({...makeState('Themed','Name'),...(theme===undefined?{}:{activeTheme:theme})});
+const rootBlock=html=>html.match(/:root \{([^}]*)\}/)[1];
+test('HTML export defaults to Default theme tokens and keeps the original Default appearance',()=>{
+ const html=themeHtml('default');
+ assert.equal(themeHtml(undefined),html);
+ assert.equal(themeHtml('unknown'),html);
+ const root=rootBlock(html);
+ for(const token of ['--color-background: #F3F4F6','--color-text-primary: #111827','--color-surface: #fff','--color-primary: #4F46E5','--color-primary-hover: #4338CA','--color-text-secondary: #6B7280','--color-input-border: #D1D5DB','--btn-radius: 8px','--form-shadow: 0 4px 24px rgba(0,0,0,.08)']) assert.ok(root.includes(token),token);
+});
+test('HTML export embeds explicit tokens for each theme',()=>{
+ const expected={
+  default:['--color-primary: #4F46E5','--color-background: #F3F4F6'],
+  dark:['--color-primary: #818CF8','--color-surface: #1F2937','--color-background: #111827','--color-text-primary: #F9FAFB','--color-border: #374151'.replace('border','input-border')],
+  minimal:['--color-primary: #111827','--color-background: #F5F5F5','--color-text-secondary: #4B5563','--btn-radius: 2px','--form-shadow: none'],
+  corporate:['--color-primary: #0EA5E9','--color-primary-hover: #0284C7','--color-background: #F1F5F9','--color-text-primary: #0F172A','--color-input-border: #CBD5E1']
+ };
+ const roots=new Set();
+ for(const [theme,tokens] of Object.entries(expected)) {
+  const root=rootBlock(themeHtml(theme));
+  roots.add(root);
+  for(const token of tokens) assert.ok(root.includes(token),theme+': '+token);
+ }
+ assert.equal(roots.size,4);
+});
+test('themed HTML exports are self-contained',()=>{
+ for(const theme of ['default','dark','minimal','corporate']) {
+  const html=themeHtml(theme);
+  assert.doesNotMatch(html,/<link\b/i);
+  assert.doesNotMatch(html,/@import/i);
+  assert.doesNotMatch(html,/<script[^>]*\ssrc=/i);
+  assert.doesNotMatch(html,/https?:\/\//i);
+  assert.doesNotMatch(html,/themes\.css|theme-(dark|minimal|corporate|default)/);
+  assert.equal((html.match(/<style>/g)||[]).length,1);
+ }
+});
