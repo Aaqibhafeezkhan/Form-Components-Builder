@@ -184,14 +184,21 @@ FF.Preview = (() => {
       </div>`;
     }
 
+    const helperId = `ff-preview-helper:${id}`;
     const helperHtml = props.helperText
-      ? `<p class="preview-helper" id="pv-${id}-helper">${FF.Safe.escapeHtml(props.helperText)}</p>`
+      ? `<p class="preview-helper" id="${helperId}">${FF.Safe.escapeHtml(props.helperText)}</p>`
       : '';
 
     if (type === 'radio' || type === 'checkbox-group') {
       wrap.innerHTML = fieldHtml + helperHtml;
     } else {
       wrap.innerHTML = labelHtml + fieldHtml + helperHtml;
+    }
+
+    if (helperHtml) {
+      wrap.querySelectorAll('input, select, textarea').forEach(control => {
+        control.setAttribute('aria-describedby', helperId);
+      });
     }
 
     return wrap;

@@ -150,3 +150,21 @@ test('themed HTML exports are self-contained',()=>{
   assert.equal((html.match(/<style>/g)||[]).length,1);
  }
 });
+
+test('HTML export associates helper text with text, select and textarea controls', () => {
+  const state = makeState('Descriptions', 'Field');
+  state.elements = [
+    { id: 'name', type: 'text', props: { helperText: 'Full <name>' } },
+    { id: 'choice', type: 'dropdown', props: { helperText: 'Choose one' } },
+    { id: 'notes', type: 'textarea', props: { helperText: 'Optional details' } },
+    { id: 'empty', type: 'text', props: { helperText: '' } },
+  ];
+  const html = FF.Export.buildHtml(state);
+  assert.match(html, /<input[^>]*id="name"[^>]*aria-describedby="ff-helper:name"/);
+  assert.match(html, /<select[^>]*id="choice"[^>]*aria-describedby="ff-helper:choice"/);
+  assert.match(html, /<textarea[^>]*id="notes"[^>]*aria-describedby="ff-helper:notes"/);
+  assert.match(html, /<p id="ff-helper:name"[^>]*>Full &lt;name&gt;<\/p>/);
+  assert.match(html, /<p id="ff-helper:choice"[^>]*>Choose one<\/p>/);
+  assert.match(html, /<p id="ff-helper:notes"[^>]*>Optional details<\/p>/);
+  assert.doesNotMatch(html, /ff-helper:empty/);
+});
