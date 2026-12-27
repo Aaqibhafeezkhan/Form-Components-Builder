@@ -26,6 +26,7 @@ FF.Export = (() => {
       else if (el.type === 'multi-select' || el.type === 'checkbox-group') {
         schema.type = 'array';
         schema.items = { type: 'string', enum: Array.isArray(p.options)?p.options:[] };
+        if (p.required) schema.minItems = 1;
       } else if (['dropdown','radio'].includes(el.type)) schema.enum = Array.isArray(p.options)?p.options:[];
       if (el.type==='email') schema.format='email';
       if (el.type==='url') schema.format='uri';
