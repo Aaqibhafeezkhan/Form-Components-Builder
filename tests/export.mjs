@@ -114,3 +114,29 @@ test('themed HTML exports are self-contained',()=>{
   assert.equal((html.match(/<style>/g)||[]).length,1);
  }
 });
+
+test('JSON Schema only includes finite numeric defaults for number and slider fields', () => {
+  const state = makeState('Numeric defaults', 'Field');
+  const cases = [
+    ['number', '12', 12],
+    ['slider', '-1.25', -1.25],
+    ['number', '0', 0],
+    ['slider', 0, 0],
+    ['number', ' 2.5 ', 2.5],
+    ['number', ' ', undefined],
+    ['slider', '', undefined],
+    ['number', '12x', undefined],
+    ['slider', 'Infinity', undefined],
+    ['number', null, undefined],
+    ['number', false, undefined],
+    ['text', '0012', '0012'],
+    ['date', '2026-12-27', '2026-12-27'],
+  ];
+  state.elements = cases.map(([type, defaultValue], index) => ({
+    type, id: 'default-' + index, props: { defaultValue },
+  }));
+  const { properties } = JSON.parse(FF.Export.buildJsonSchema(state));
+  cases.forEach(([_type, _value, expected], index) => {
+    assert.equal(properties['default-' + index].default, expected);
+  });
+});
