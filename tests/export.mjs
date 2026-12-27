@@ -49,6 +49,30 @@ test('invalid patterns are omitted from JSON Schema',()=>{
  assert.equal(JSON.parse(FF.Export.buildJsonSchema(state)).properties['field-1'].pattern,undefined);
 });
 
+test('JSON Schema exports toggle and checkbox fields as booleans with boolean defaults',()=>{
+ const state=makeState('Booleans','Flag');
+ state.elements=[
+  {id:'t-none',type:'toggle',props:{label:'Toggle defaultless',validation:{}}},
+  {id:'t-true',type:'toggle',props:{label:'Toggle on',defaultValue:true,validation:{}}},
+  {id:'t-false',type:'toggle',props:{label:'Toggle off',defaultValue:false,validation:{}}},
+  {id:'c-true',type:'checkbox',props:{label:'Checkbox on',defaultValue:true,validation:{}}},
+  {id:'c-false',type:'checkbox',props:{label:'Checkbox off',defaultValue:false,validation:{}}},
+  {id:'txt',type:'text',props:{label:'Text',validation:{}}}
+ ];
+ const schema=JSON.parse(FF.Export.buildJsonSchema(state));
+ assert.equal(schema.properties['t-none'].type,'boolean');
+ assert.equal(schema.properties['t-none'].default,undefined);
+ assert.equal(schema.properties['t-true'].type,'boolean');
+ assert.strictEqual(schema.properties['t-true'].default,true);
+ assert.equal(schema.properties['t-false'].type,'boolean');
+ assert.strictEqual(schema.properties['t-false'].default,false);
+ assert.equal(schema.properties['c-true'].type,'boolean');
+ assert.strictEqual(schema.properties['c-true'].default,true);
+ assert.equal(schema.properties['c-false'].type,'boolean');
+ assert.strictEqual(schema.properties['c-false'].default,false);
+ assert.equal(schema.properties.txt.type,'string');
+});
+
 test('React JSX keeps native validation enabled and requires radio groups',()=>{
  const jsx=FF.Export.buildReactJsx({formConfig:{title:'Survey'},elements:[{id:'choice',type:'radio',props:{label:'Choice',required:true,options:['One','Two']}}]});
  assert.doesNotMatch(jsx,/noValidate/);
