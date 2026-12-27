@@ -22,7 +22,7 @@ FF.Export = (() => {
       if (p.helperText) schema.description = p.helperText;
       if (p.defaultValue !== undefined && p.defaultValue !== '') schema.default = p.defaultValue;
       if (el.type === 'number' || el.type === 'slider') schema.type = 'number';
-      else if (el.type === 'checkbox') schema.type = 'boolean';
+      else if (el.type === 'checkbox' || el.type === 'toggle') schema.type = 'boolean';
       else if (el.type === 'multi-select' || el.type === 'checkbox-group') {
         schema.type = 'array';
         schema.items = { type: 'string', enum: Array.isArray(p.options)?p.options:[] };
