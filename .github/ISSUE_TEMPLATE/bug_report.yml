@@ -1,0 +1,54 @@
+name: Bug report
+description: Report a reproducible problem with the form builder.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Search existing issues first. Do not include real form submissions, personal data, or credentials."
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the affected part of the form builder.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal sanitized form definition where useful.
+      placeholder: |
+        1. Open...
+        2. Create or import...
+        3. Select...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and operating system
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Canvas and field editing
+        - Validation and conditional logic
+        - Preview and responsive layout
+        - Import and storage
+        - HTML, React JSX or JSON export
+        - Accessibility and keyboard behavior
+        - Other

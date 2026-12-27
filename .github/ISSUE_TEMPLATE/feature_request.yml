@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest an improvement to the browser-based form builder.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: "Search existing issues first and describe the user problem rather than only a preferred implementation."
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to achieve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Expected behavior
+      description: Describe the outcome and how a user would interact with it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or constraints
+      description: Optional. Mention existing workarounds or compatibility requirements.
