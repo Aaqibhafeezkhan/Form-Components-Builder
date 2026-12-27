@@ -73,6 +73,25 @@ test('JSON Schema exports toggle and checkbox fields as booleans with boolean de
  assert.equal(schema.properties.txt.type,'string');
 });
 
+test('JSON Schema constrains rating fields to values 1 through 5',()=>{
+ const state=makeState('Ratings','Score');
+ state.elements=[
+  {id:'rate',type:'rating',props:{label:'Rating',helperText:'1 to 5',defaultValue:'4',required:true,validation:{}}},
+  {id:'choice',type:'radio',props:{label:'Choice',options:['Yes','No'],validation:{}}}
+ ];
+ const schema=JSON.parse(FF.Export.buildJsonSchema(state));
+ const rating=schema.properties.rate;
+ assert.equal(rating.type,'string');
+ assert.equal(rating.title,'Rating');
+ assert.equal(rating.description,'1 to 5');
+ assert.equal(rating.default,'4');
+ assert.deepEqual(Array.from(rating.enum),['1','2','3','4','5']);
+ assert.ok(schema.required.includes('rate'));
+ for(const accepted of ['1','2','3','4','5']) assert.ok(rating.enum.includes(accepted));
+ for(const rejected of ['0','6',1,'high','']) assert.equal(rating.enum.includes(rejected),false);
+ assert.deepEqual(Array.from(schema.properties.choice.enum),['Yes','No']);
+});
+
 test('React JSX keeps native validation enabled and requires radio groups',()=>{
  const jsx=FF.Export.buildReactJsx({formConfig:{title:'Survey'},elements:[{id:'choice',type:'radio',props:{label:'Choice',required:true,options:['One','Two']}}]});
  assert.doesNotMatch(jsx,/noValidate/);
