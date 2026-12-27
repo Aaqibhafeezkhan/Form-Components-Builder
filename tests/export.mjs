@@ -73,6 +73,42 @@ test('JSON Schema exports toggle and checkbox fields as booleans with boolean de
  assert.equal(schema.properties.txt.type,'string');
 });
 
+test('JSON Schema requires at least one item for required array fields',()=>{
+ const state=makeState('Choices','Pick');
+ state.elements=[
+  {id:'req-multi',type:'multi-select',props:{label:'Req Multi',required:true,options:['A','B'],validation:{}}},
+  {id:'opt-multi',type:'multi-select',props:{label:'Opt Multi',required:false,options:['A','B'],validation:{}}},
+  {id:'req-group',type:'checkbox-group',props:{label:'Req Group',required:true,options:['X','Y'],validation:{}}},
+  {id:'opt-group',type:'checkbox-group',props:{label:'Opt Group',options:['X','Y'],validation:{}}}
+ ];
+ const schema=JSON.parse(FF.Export.buildJsonSchema(state));
+ const accepts=(id,value)=>{
+  const field=schema.properties[id];
+  if(value===undefined) return !schema.required.includes(id);
+  if(!Array.isArray(value)) return false;
+  if(field.minItems!==undefined && value.length<field.minItems) return false;
+  return value.every(item=>typeof item===field.items.type && field.items.enum.includes(item));
+ };
+ for(const id of ['req-multi','req-group']) {
+  assert.equal(schema.properties[id].minItems,1);
+  assert.equal(schema.required.includes(id),true);
+  assert.equal(accepts(id,undefined),false);
+  assert.equal(accepts(id,[]),false);
+ }
+ assert.equal(accepts('req-multi',['A']),true);
+ assert.equal(accepts('req-group',['X']),true);
+ assert.deepEqual(Array.from(schema.properties['req-multi'].items.enum),['A','B']);
+ assert.deepEqual(Array.from(schema.properties['req-group'].items.enum),['X','Y']);
+ for(const id of ['opt-multi','opt-group']) {
+  assert.equal(schema.properties[id].minItems,undefined);
+  assert.equal(schema.required.includes(id),false);
+  assert.equal(accepts(id,undefined),true);
+  assert.equal(accepts(id,[]),true);
+ }
+ assert.equal(accepts('opt-multi',['B']),true);
+ assert.equal(accepts('opt-group',['Y']),true);
+});
+
 test('React JSX keeps native validation enabled and requires radio groups',()=>{
  const jsx=FF.Export.buildReactJsx({formConfig:{title:'Survey'},elements:[{id:'choice',type:'radio',props:{label:'Choice',required:true,options:['One','Two']}}]});
  assert.doesNotMatch(jsx,/noValidate/);
