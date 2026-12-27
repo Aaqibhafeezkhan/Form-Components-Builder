@@ -73,6 +73,34 @@ test('JSON Schema exports toggle and checkbox fields as booleans with boolean de
  assert.equal(schema.properties.txt.type,'string');
 });
 
+test('JSON Schema serializes valid number and slider defaults as JSON numbers',()=>{
+ const state=makeState('Numbers','Amount');
+ state.elements=[
+  {id:'int-str',type:'number',props:{label:'Int',defaultValue:'12',validation:{}}},
+  {id:'int-num',type:'number',props:{label:'IntNum',defaultValue:7,validation:{}}},
+  {id:'zero-str',type:'number',props:{label:'Zero',defaultValue:'0',validation:{}}},
+  {id:'neg-dec',type:'slider',props:{label:'NegDec',defaultValue:'-4.5',validation:{}}},
+  {id:'empty',type:'number',props:{label:'Empty',defaultValue:'',validation:{}}},
+  {id:'spaces',type:'number',props:{label:'Spaces',defaultValue:'   ',validation:{}}},
+  {id:'bad',type:'number',props:{label:'Bad',defaultValue:'abc',validation:{}}},
+  {id:'inf',type:'slider',props:{label:'Inf',defaultValue:'Infinity',validation:{}}},
+  {id:'nan',type:'number',props:{label:'NaN',defaultValue:NaN,validation:{}}},
+  {id:'bool',type:'number',props:{label:'Bool',defaultValue:true,validation:{}}},
+  {id:'txt',type:'text',props:{label:'Text',defaultValue:'12',validation:{}}},
+  {id:'dt',type:'date',props:{label:'Date',defaultValue:'2026-12-27',validation:{}}}
+ ];
+ const schema=JSON.parse(FF.Export.buildJsonSchema(state));
+ assert.strictEqual(schema.properties['int-str'].default,12);
+ assert.strictEqual(schema.properties['int-num'].default,7);
+ assert.strictEqual(schema.properties['zero-str'].default,0);
+ assert.strictEqual(schema.properties['neg-dec'].default,-4.5);
+ for(const id of ['empty','spaces','bad','inf','nan','bool']) {
+  assert.equal(Object.hasOwn(schema.properties[id],'default'),false,id+' should omit invalid default');
+ }
+ assert.strictEqual(schema.properties.txt.default,'12');
+ assert.strictEqual(schema.properties.dt.default,'2026-12-27');
+});
+
 test('React JSX keeps native validation enabled and requires radio groups',()=>{
  const jsx=FF.Export.buildReactJsx({formConfig:{title:'Survey'},elements:[{id:'choice',type:'radio',props:{label:'Choice',required:true,options:['One','Two']}}]});
  assert.doesNotMatch(jsx,/noValidate/);
