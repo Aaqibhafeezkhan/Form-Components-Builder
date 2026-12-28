@@ -20,9 +20,17 @@ FF.Export = (() => {
       const p=el.props||{};
       const schema = { type: 'string', title: p.label||'' };
       if (p.helperText) schema.description = p.helperText;
-      if (p.defaultValue !== undefined && p.defaultValue !== '') schema.default = p.defaultValue;
-      if (el.type === 'number' || el.type === 'slider') schema.type = 'number';
-      else if (el.type === 'checkbox' || el.type === 'toggle') schema.type = 'boolean';
+      const numeric = el.type === 'number' || el.type === 'slider';
+      const value = p.defaultValue;
+      if (numeric) {
+        schema.type = 'number';
+        if ((typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && validNumber(value)) {
+          schema.default = Number(value);
+        }
+      } else if (value !== undefined && value !== '') {
+        schema.default = value;
+      }
+      if (el.type === 'checkbox' || el.type === 'toggle') schema.type = 'boolean';
       else if (el.type === 'multi-select' || el.type === 'checkbox-group') {
         schema.type = 'array';
         schema.items = { type: 'string', enum: Array.isArray(p.options)?p.options:[] };
