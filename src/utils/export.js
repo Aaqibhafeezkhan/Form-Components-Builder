@@ -10,6 +10,136 @@ FF.Export = (() => {
     try { new RegExp(pattern); return FF.Validation.anchorPattern(pattern); } catch(error) { return ''; }
   };
   const widthValue=value=>[25,50,75,100].includes(Number(value))?Number(value):100;
+  const CONDITIONAL_OPS=new Set(['equals','not_equals','contains','is_empty','is_not_empty']);
+  const CONDITIONAL_ACTIONS=new Set(['show','hide','require','disable']);
+  const safeJson=value=>JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
+  function getConditionalConfig(el) {
+    if(!el||!FF.Safe.isSafeId(el.id)) return null;
+    const logic=el.conditionalLogic;
+    if(!logic||!logic.enabled||!Array.isArray(logic.rules)||!logic.rules.length||logic.rules.length>20) return null;
+    const rules=[];
+    logic.rules.forEach(rule=>{
+      if(!rule||!FF.Safe.isSafeId(rule.field)||!CONDITIONAL_OPS.has(rule.operator)) return;
+      const value=typeof rule.value==='string'||typeof rule.value==='number'||typeof rule.value==='boolean'?String(rule.value):'';
+      rules.push({field:String(rule.field),operator:String(rule.operator),value:value});
+    });
+    if(!rules.length) return null;
+    const rawAction=logic.action||(logic.rules[0]&&logic.rules[0].action)||'show';
+    if(!CONDITIONAL_ACTIONS.has(rawAction)) return null;
+    return {id:String(el.id),action:rawAction,operator:logic.logicOperator==='OR'?'OR':'AND',baseRequired:!!(el.props&&el.props.required),rules:rules};
+  }
+  const CONDITIONAL_RUNTIME = `<script>
+    const form = document.getElementById("main-form");
+    const logicNode = document.getElementById("ff-conditional-logic");
+    const conditionalConfigs = logicNode ? JSON.parse(logicNode.textContent || "[]") : [];
+    const conditionalFields = conditionalConfigs.map(config => ({
+      config: config,
+      wrap: form.querySelector('[data-ff-field="' + config.id + '"]')
+    })).filter(entry => entry.wrap);
+    const conditionalBases = conditionalFields.map(entry => {
+      const wrap = entry.wrap;
+      const controls = wrap.matches("input,select,textarea,button,canvas") ? [wrap] : Array.from(wrap.querySelectorAll("input,select,textarea,button,canvas"));
+      return { wrap: wrap, controls: controls };
+    });
+    const fieldEmpty = value => value === undefined || value === null || value === "" || (typeof value === "string" && value.trim() === "") || (Array.isArray(value) && value.length === 0);
+    const readFieldValue = field => {
+      const controls = form.querySelectorAll('[name="' + field + '"]');
+      if (!controls.length) return undefined;
+      const first = controls[0];
+      if (first.type === "radio") {
+        const checked = form.querySelector('[name="' + field + '"]:checked');
+        return checked ? checked.value : "";
+      }
+      if (first.type === "checkbox") {
+        if (controls.length > 1 || first.closest("[data-required-group]")) return Array.from(form.querySelectorAll('[name="' + field + '"]:checked')).map(input => input.value);
+        return first.checked;
+      }
+      if (first.tagName === "SELECT" && first.multiple) return Array.from(first.selectedOptions || []).map(option => option.value);
+      return first.value;
+    };
+    const evaluateRule = (rule, values) => {
+      if (!rule || !rule.operator) return false;
+      const current = values[rule.field];
+      if (rule.operator === "is_empty") return fieldEmpty(current);
+      if (rule.operator === "is_not_empty") return !fieldEmpty(current);
+      if (rule.operator === "contains" && Array.isArray(current)) return current.map(String).includes(String(rule.value));
+      if (rule.operator === "contains") return String(current == null ? "" : current).includes(String(rule.value));
+      if (rule.operator === "equals") return String(current) === String(rule.value);
+      if (rule.operator === "not_equals") return String(current) !== String(rule.value);
+      return false;
+    };
+    const applyConditionalLogic = () => {
+      const values = {};
+      conditionalFields.forEach(entry => entry.config.rules.forEach(rule => {
+        if (!Object.prototype.hasOwnProperty.call(values, rule.field)) values[rule.field] = readFieldValue(rule.field);
+      }));
+      const states = conditionalFields.map(entry => {
+        const config = entry.config;
+        const matches = config.operator === "OR"
+          ? config.rules.some(rule => evaluateRule(rule, values))
+          : config.rules.every(rule => evaluateRule(rule, values));
+        let visible = true;
+        let required = Boolean(config.baseRequired);
+        let disabled = false;
+        if (config.action === "show") visible = matches;
+        if (config.action === "hide") visible = !matches;
+        if (config.action === "require") required = matches || Boolean(config.baseRequired);
+        if (config.action === "disable") disabled = matches;
+        return { visible: visible, required: required, disabled: disabled };
+      });
+      conditionalFields.forEach((entry, index) => {
+        const state = states[index];
+        const wrap = entry.wrap;
+        const base = conditionalBases[index];
+        const requiredActive = state.required && state.visible && !state.disabled;
+        wrap.hidden = !state.visible;
+        wrap.style.display = state.visible ? "" : "none";
+        wrap.setAttribute("aria-hidden", state.visible ? "false" : "true");
+        base.controls.forEach((control, controlIndex) => {
+          if ("disabled" in control) control.disabled = !state.visible || state.disabled;
+          if (!control.matches("input,select,textarea")) return;
+          if (control.type === "hidden") return;
+          control.required = controlIndex === 0 && requiredActive;
+        });
+        const requiredGroup = wrap.querySelector("[data-required-group]");
+        if (requiredGroup) {
+          requiredGroup.dataset.ffRequired = requiredActive ? "true" : "false";
+          base.controls.forEach(control => { control.required = false; });
+        }
+      });
+    };
+    const validateRequiredGroups = () => {
+      form.querySelectorAll("[data-required-group]").forEach(group => {
+        const checkboxes = Array.from(group.querySelectorAll("input[type=checkbox]"));
+        if (!checkboxes[0]) return;
+        const wrap = group.closest("[data-ff-field]");
+        const required = group.dataset.ffRequired === "true" || (group.dataset.ffRequired === undefined && group.dataset.requiredGroup === "true");
+        const inactive = !required || (wrap && (wrap.hidden || wrap.style.display === "none")) || checkboxes.every(input => input.disabled);
+        if (inactive) {
+          checkboxes[0].setCustomValidity("");
+          return;
+        }
+        checkboxes[0].setCustomValidity(checkboxes.some(input => input.checked) ? "" : "Select at least one option.");
+      });
+    };
+    form.addEventListener("input", applyConditionalLogic);
+    form.addEventListener("change", event => {
+      applyConditionalLogic();
+      if (event.target.closest("[data-required-group]")) validateRequiredGroups();
+    });
+    applyConditionalLogic();
+    validateRequiredGroups();
+    form.addEventListener("submit", function(e) {
+      applyConditionalLogic();
+      validateRequiredGroups();
+      if (!form.reportValidity()) {
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      document.getElementById("success-msg").style.display = "block";
+    });
+  </script>`;
 
   function buildJsonSchema(state) {
     const { formConfig, elements } = state;
@@ -61,7 +191,7 @@ FF.Export = (() => {
     }, null, 2);
   }
 
-  function renderPreviewField(el) {
+  function renderPreviewFieldInner(el) {
     if(!el||!FF.Safe.isSafeId(el.id)) return '';
     const {type,props={},id}=el;
     const label=escape(props.label||'');
@@ -110,6 +240,13 @@ FF.Export = (() => {
     return '';
   }
 
+  function renderPreviewField(el) {
+    const content=renderPreviewFieldInner(el);
+    if(!content) return '';
+    if(!getConditionalConfig(el)) return content;
+    return '<div data-ff-field="'+escape(el.id)+'">'+content+'</div>';
+  }
+
   const THEME_TOKENS={
     default:{'--color-primary':'#4F46E5','--color-primary-hover':'#4338CA','--color-on-primary':'#fff','--color-surface':'#fff','--color-background':'#F3F4F6','--color-text-primary':'#111827','--color-text-secondary':'#6B7280','--color-text-body':'#374151','--color-divider':'#E5E7EB','--color-input-bg':'#fff','--color-input-text':'inherit','--color-input-border':'#D1D5DB','--form-border':'none','--form-shadow':'0 4px 24px rgba(0,0,0,.08)','--btn-radius':'8px'},
     dark:{'--color-primary':'#818CF8','--color-primary-hover':'#A5B4FC','--color-on-primary':'#111827','--color-surface':'#1F2937','--color-background':'#111827','--color-text-primary':'#F9FAFB','--color-text-secondary':'#9CA3AF','--color-text-body':'#D1D5DB','--color-divider':'#374151','--color-input-bg':'#111827','--color-input-text':'#F9FAFB','--color-input-border':'#374151','--form-border':'none','--form-shadow':'0 4px 24px rgba(0,0,0,.08)','--btn-radius':'8px'},
@@ -124,7 +261,9 @@ FF.Export = (() => {
     const {formConfig,elements}=state;
     const cfg=formConfig||{};
     const fields=(Array.isArray(elements)?elements:[]).map(renderPreviewField).filter(Boolean).join('\n');
-    return '<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>'+escape(cfg.title||'')+'</title>\n  <style>\n'+themeCss(state.activeTheme)+'\n    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }\n    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--color-background); color: var(--color-text-primary); padding: 40px 20px; }\n    .form-wrap { max-width: 680px; margin: 0 auto; background: var(--color-surface); border: var(--form-border); border-radius: 12px; box-shadow: var(--form-shadow); padding: 40px; }\n    h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; }\n    .form-desc { color: var(--color-text-secondary); font-size: 14px; margin-bottom: 32px; }\n    .form-fields { display: flex; flex-wrap: wrap; gap: 0; }\n    .btn-submit { background: var(--color-primary); color: var(--color-on-primary); border: none; padding: 12px 32px; border-radius: var(--btn-radius); font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 24px; }\n    .btn-submit:hover { background: var(--color-primary-hover); }\n    input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), select, textarea { background: var(--color-input-bg); color: var(--color-input-text); }\n    .success-msg { display:none; background:#D1FAE5; border:1px solid #6EE7B7; border-radius:8px; padding:16px; color:#065F46; font-weight:500; margin-top:16px; }\n  </style>\n</head>\n<body>\n  <div class="form-wrap">\n    <h1>'+escape(cfg.title||'')+'</h1>\n    '+(cfg.description?'<p class="form-desc">'+escape(cfg.description)+'</p>':'')+'\n    <form id="main-form">\n      <div class="form-fields">\n        '+fields+'\n      </div>\n      <button type="submit" class="btn-submit">'+escape(cfg.submitLabel||'Submit')+'</button>\n      <div class="success-msg" id="success-msg">'+escape(cfg.successMessage||'Thank you!')+'</div>\n    </form>\n  </div>\n  <script>\n    const form = document.getElementById("main-form");\n    const validateRequiredGroups = () => {\n      form.querySelectorAll("[data-required-group=true]").forEach(group => {\n        const checkboxes = [...group.querySelectorAll("input[type=checkbox]")];\n        if (checkboxes[0]) {\n          checkboxes[0].setCustomValidity(checkboxes.some(input => input.checked) ? "" : "Select at least one option.");\n        }\n      });\n    };\n    form.addEventListener("change", event => {\n      if (event.target.closest("[data-required-group=true]")) validateRequiredGroups();\n    });\n    form.addEventListener("submit", function(e) {\n      validateRequiredGroups();\n      if (!form.reportValidity()) {\n        e.preventDefault();\n        return;\n      }\n      e.preventDefault();\n      document.getElementById("success-msg").style.display = "block";\n    });\n  </script>\n</body>\n</html>';
+    const conditionalConfigs=(Array.isArray(elements)?elements:[]).map(getConditionalConfig).filter(Boolean);
+    const conditionalScript=conditionalConfigs.length?'<script type="application/json" id="ff-conditional-logic">'+safeJson(conditionalConfigs)+'</script>\n  ':'';
+    return '<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>'+escape(cfg.title||'')+'</title>\n  <style>\n'+themeCss(state.activeTheme)+'\n    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }\n    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--color-background); color: var(--color-text-primary); padding: 40px 20px; }\n    .form-wrap { max-width: 680px; margin: 0 auto; background: var(--color-surface); border: var(--form-border); border-radius: 12px; box-shadow: var(--form-shadow); padding: 40px; }\n    h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; }\n    .form-desc { color: var(--color-text-secondary); font-size: 14px; margin-bottom: 32px; }\n    .form-fields { display: flex; flex-wrap: wrap; gap: 0; }\n    .btn-submit { background: var(--color-primary); color: var(--color-on-primary); border: none; padding: 12px 32px; border-radius: var(--btn-radius); font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 24px; }\n    .btn-submit:hover { background: var(--color-primary-hover); }\n    input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), select, textarea { background: var(--color-input-bg); color: var(--color-input-text); }\n    .success-msg { display:none; background:#D1FAE5; border:1px solid #6EE7B7; border-radius:8px; padding:16px; color:#065F46; font-weight:500; margin-top:16px; }\n  </style>\n</head>\n<body>\n  <div class="form-wrap">\n    <h1>'+escape(cfg.title||'')+'</h1>\n    '+(cfg.description?'<p class="form-desc">'+escape(cfg.description)+'</p>':'')+'\n    <form id="main-form">\n      <div class="form-fields">\n        '+fields+'\n      </div>\n      <button type="submit" class="btn-submit">'+escape(cfg.submitLabel||'Submit')+'</button>\n      <div class="success-msg" id="success-msg">'+escape(cfg.successMessage||'Thank you!')+'</div>\n    </form>\n  </div>\n  '+conditionalScript+CONDITIONAL_RUNTIME+'\n</body>\n</html>';
   }
 
   function buildReactJsx(state) {
