@@ -76,7 +76,7 @@ The browser smoke test uses Playwright, which is not a runtime dependency. See [
 - React JSX export supports a subset of field types.
 - The redirect URL setting is stored and validated but is not executed.
 - QR generation is limited to about 2.9 KB; use the JSON download for larger forms.
-- Pathological regular expressions may still take time to evaluate.
+- Regex patterns are checked before use. Patterns are limited to 200 characters and 10 nested groups. A group repeated many times (with `*`, `+`, `{n,}`, or `{n,m}` where m is 10 or more) must not hold another quantifier (such as `(a+)+`) or alternatives that start with the same character (such as `(a|ab)+`). Rejected patterns get a message that says how to rewrite them.
 - CDN assets require a network connection.
 - Automated browser tests are not a tested browser-version compatibility matrix.
 - Supported legacy unversioned local form payloads are normalized to the current storage envelope on the next successful save; unknown future schema versions remain untouched.

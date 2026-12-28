@@ -72,6 +72,39 @@ test('anchored and alternation patterns keep full-value semantics',()=>{
  for(const value of ['foo','bar']) assert.equal(FF.Validation.validateField(anchoredAlternatives,value).valid,true,value);
  for(const value of ['foobar','xfoo','barx']) assert.equal(FF.Validation.validateField(anchoredAlternatives,value).valid,false,value);
 });
+test('unsafe patterns are rejected by validation, the regex tester, and strict import',()=>{
+ const patterns=['(a+)+$','^(a*)*b$','(\\w+\\s?)*','(a+){20}','(a|a)+','(a|ab)+','(\\w|\\d)+','(a|)+','((a|b)+)+','('.repeat(0)+'x'.repeat(201)];
+ for(const pattern of patterns){
+  const safety=FF.Validation.checkPatternSafety(pattern);
+  assert.equal(safety.safe,false,pattern);
+  assert.ok(safety.reason.length>0,pattern);
+  const field={type:'text',props:{label:'Bad',validation:{pattern}}};
+  const result=FF.Validation.validateField(field,'aaaa');
+  assert.equal(result.valid,false,pattern);
+  assert.match(result.message,/unsafe|200 characters/i,pattern);
+  const tester=FF.Validation.testRegex(pattern,'aaaa');
+  assert.equal(tester.valid,false,pattern);
+  assert.ok(tester.error,pattern);
+  const value=data(); value.elements[0].props.validation.pattern=pattern; delete value.elements[0].conditionalLogic;
+  const check=FF.Validation.validateImport(value,{strict:true});
+  assert.equal(check.valid,false,pattern);
+  assert.ok(check.errors.some(error=>/unsafe|500|200/.test(error)),JSON.stringify(check.errors));
+ }
+ assert.match(FF.Validation.testRegex('(a+)+$','aaaa').error,/Unsafe pattern/);
+ assert.match(FF.Validation.validateField({type:'text',props:{label:'Bad',validation:{pattern:'(a+)+$'}}},'aaaa').message,/Nested quantifiers/);
+});
+test('ordinary patterns stay accepted by the safety check',()=>{
+ const patterns=['^[A-Za-z]+$','^\\d{3}-\\d{4}$','^(cat|dog)$','^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$','https?://[^\\s]+','^(?:foo|bar)+$','^(\\+1[- ]?)?\\(?\\d{3}\\)?[- ]?\\d{3}[- ]?\\d{4}$','^v\\d+(\\.\\d+){1,2}$','^\\(\\d{1,3}\\.\\){3}\\d{1,3}$'];
+ for(const pattern of patterns){
+  assert.equal(FF.Validation.checkPatternSafety(pattern).safe,true,pattern);
+  const field={type:'text',props:{label:'Good',validation:{pattern}}};
+  assert.doesNotMatch(FF.Validation.validateField(field,'abc').message,/unsafe/i,pattern);
+  assert.equal(FF.Validation.testRegex(pattern,'abc').error,null,pattern);
+  const value=data(); value.elements[0].props.validation.pattern=pattern; delete value.elements[0].conditionalLogic;
+  const check=FF.Validation.validateImport(value,{strict:true});
+  assert.equal(check.valid,true,JSON.stringify(check.errors));
+ }
+});
 test('invalid patterns keep their validation error',()=>{
  const field={type:'text',props:{label:'Broken',validation:{pattern:'['}}};
  const result=FF.Validation.validateField(field,'abc');

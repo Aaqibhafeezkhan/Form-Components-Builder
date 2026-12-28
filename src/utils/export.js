@@ -7,6 +7,7 @@ FF.Export = (() => {
   const validPattern=value=>{
     const pattern=String(value==null?'':value);
     if(!pattern||pattern.length>200) return '';
+    if(!FF.Validation.checkPatternSafety(pattern).safe) return '';
     try { new RegExp(pattern); return FF.Validation.anchorPattern(pattern); } catch(error) { return ''; }
   };
   const widthValue=value=>[25,50,75,100].includes(Number(value))?Number(value):100;

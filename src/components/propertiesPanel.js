@@ -333,7 +333,7 @@ FF.PropertiesPanel = (() => {
         const resultEl = document.getElementById('pattern-test-result');
         if (resultEl) {
           if (result.error) {
-            resultEl.textContent = 'Invalid regex: ' + result.error;
+            resultEl.textContent = result.unsafe ? result.error : 'Invalid regex: ' + result.error;
             resultEl.className = 'prop-test-result prop-test-result--error';
           } else {
             resultEl.textContent = result.valid ? 'Match!' : 'No match.';
