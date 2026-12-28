@@ -5,6 +5,19 @@ const {FF,stored}=createHarness()
 const sample=()=>({formConfig:{title:'Contact',pages:[{id:'page-1',title:'Page 1'}]},elements:[{id:'field-1',type:'text',props:{label:'Name',required:true,validation:{}}}],activeTheme:'default'})
 test('HTML helper escapes markup delimiters',()=>{assert.equal(FF.Safe.escapeHtml('<b>name</b>'),'&lt;b&gt;name&lt;/b&gt;')})
 test('redirect URLs require HTTP or HTTPS without credentials',()=>{assert.equal(FF.Safe.isSafeRedirectUrl('https://example.com'),true);assert.equal(FF.Safe.isSafeRedirectUrl('ftp://example.com'),false);assert.equal(FF.Safe.isSafeRedirectUrl('https://user:pass@example.com'),false)})
+test('preview redirect resolution preserves the empty-redirect success path',()=>{
+  assert.deepEqual(FF.Preview.resolveRedirectUrl(''),{configured:false,url:null});
+  assert.deepEqual(FF.Preview.resolveRedirectUrl('   '),{configured:false,url:null});
+});
+test('preview redirect resolution accepts safe HTTP and HTTPS URLs',()=>{
+  assert.deepEqual(FF.Preview.resolveRedirectUrl('https://example.com/thanks'),{configured:true,url:'https://example.com/thanks'});
+  assert.deepEqual(FF.Preview.resolveRedirectUrl('  http://example.com/thanks  '),{configured:true,url:'http://example.com/thanks'});
+});
+test('preview redirect resolution rejects unsafe protocols and credential-bearing URLs',()=>{
+  for(const value of ['javascript:alert(1)','ftp://example.com','https://user:pass@example.com','//example.com/thanks','not a URL']) {
+    assert.deepEqual(FF.Preview.resolveRedirectUrl(value),{configured:true,url:null},value);
+  }
+});
 test('field validation respects zero numeric boundaries',()=>{const field={type:'number',props:{label:'Age',validation:{min:0,max:10}}};assert.equal(FF.Validation.validateField(field,0).valid,true);assert.equal(FF.Validation.validateField(field,11).valid,false)})
 test('conditional list rules handle array values',()=>{const values=new Map([['choices',['one','two']]]);assert.equal(FF.Validation.evaluateRule({field:'choices',operator:'contains',value:'two'},values),true)})
 test('imports reject duplicate IDs and unsupported element types',()=>{const data=sample();assert.equal(FF.Validation.validateImport(data).valid,true);data.elements.push({...data.elements[0]});assert.equal(FF.Validation.validateImport(data).valid,false)})

@@ -408,6 +408,12 @@ FF.Preview = (() => {
     });
   }
 
+  function resolveRedirectUrl(value) {
+    const raw = String(value == null ? '' : value).trim();
+    if (!raw) return { configured: false, url: null };
+    return { configured: true, url: FF.Safe.isSafeRedirectUrl(raw) ? raw : null };
+  }
+
   function renderPreviewForm(modal) {
     const state = FF.appState;
     const frame = document.getElementById('preview-frame');
@@ -479,7 +485,18 @@ FF.Preview = (() => {
         if (firstInvalidControl) firstInvalidControl.focus();
         else errorSummary.focus();
       } else {
+        const redirect = resolveRedirectUrl(state.formConfig.redirectUrl);
+        if (redirect.configured && !redirect.url) {
+          errorSummary.style.display = '';
+          errorSummary.textContent = 'The configured redirect URL is invalid. Use an HTTP or HTTPS URL without credentials.';
+          errorSummary.focus();
+          return;
+        }
         errorSummary.style.display = 'none';
+        if (redirect.url) {
+          window.location.assign(redirect.url);
+          return;
+        }
         previewForm.style.display = 'none';
         successMsg.style.display = '';
       }
@@ -654,5 +671,5 @@ FF.Preview = (() => {
     });
   }
 
-  return { init, open, close, resetForm, autoFill };
+  return { init, open, close, resetForm, autoFill, resolveRedirectUrl };
 })();
