@@ -187,3 +187,46 @@ test('HTML export associates helper text with text, select and textarea controls
   assert.match(html, /<p id="ff-helper:notes"[^>]*>Optional details<\/p>/);
   assert.doesNotMatch(html, /ff-helper:empty/);
 });
+
+
+test('JSON Schema converts finite numeric defaults to numbers and omits invalid values', () => {
+  const state = makeState('Numeric defaults', 'Value');
+  state.elements = [
+    { id: 'number-zero', type: 'number', props: { defaultValue: '0', validation: {} } },
+    { id: 'number-negative', type: 'number', props: { defaultValue: '-12.5', validation: {} } },
+    { id: 'slider-decimal', type: 'slider', props: { defaultValue: '3.75', validation: {} } },
+    { id: 'number-empty', type: 'number', props: { defaultValue: '', validation: {} } },
+    { id: 'slider-whitespace', type: 'slider', props: { defaultValue: '  \t ', validation: {} } },
+    { id: 'number-invalid', type: 'number', props: { defaultValue: 'not-a-number', validation: {} } },
+    { id: 'number-nan', type: 'number', props: { defaultValue: NaN, validation: {} } },
+    { id: 'slider-infinity', type: 'slider', props: { defaultValue: Infinity, validation: {} } },
+    { id: 'number-true', type: 'number', props: { defaultValue: true, validation: {} } },
+    { id: 'number-false', type: 'number', props: { defaultValue: false, validation: {} } },
+    { id: 'text-number-like', type: 'text', props: { defaultValue: '12', validation: {} } },
+    { id: 'date-string', type: 'date', props: { defaultValue: '2026-12-28', validation: {} } },
+  ];
+
+  const schema = JSON.parse(FF.Export.buildJsonSchema(state));
+  assert.equal(schema.properties['number-zero'].type, 'number');
+  assert.strictEqual(schema.properties['number-zero'].default, 0);
+  assert.strictEqual(schema.properties['number-negative'].default, -12.5);
+  assert.strictEqual(schema.properties['slider-decimal'].default, 3.75);
+
+  for (const id of [
+    'number-empty',
+    'slider-whitespace',
+    'number-invalid',
+    'number-nan',
+    'slider-infinity',
+    'number-true',
+    'number-false',
+  ]) {
+    assert.equal(Object.hasOwn(schema.properties[id], 'default'), false, id);
+  }
+
+  assert.equal(schema.properties['text-number-like'].type, 'string');
+  assert.strictEqual(schema.properties['text-number-like'].default, '12');
+  assert.equal(schema.properties['date-string'].type, 'string');
+  assert.strictEqual(schema.properties['date-string'].default, '2026-12-28');
+  assert.equal(schema.properties['date-string'].format, 'date');
+});
