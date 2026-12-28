@@ -27,7 +27,8 @@ FF.Export = (() => {
         schema.type = 'array';
         schema.items = { type: 'string', enum: Array.isArray(p.options)?p.options:[] };
         if (p.required) schema.minItems = 1;
-      } else if (['dropdown','radio'].includes(el.type)) schema.enum = Array.isArray(p.options)?p.options:[];
+      } else if (el.type === 'rating') schema.enum = ['1', '2', '3', '4', '5'];
+      else if (['dropdown','radio'].includes(el.type)) schema.enum = Array.isArray(p.options)?p.options:[];
       if (el.type==='email') schema.format='email';
       if (el.type==='url') schema.format='uri';
       if (el.type==='date') schema.format='date';
