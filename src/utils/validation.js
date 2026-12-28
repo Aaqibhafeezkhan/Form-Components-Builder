@@ -29,6 +29,218 @@ FF.Validation = (() => {
     const source = String(pattern == null ? '' : pattern);
     return isFullyAnchored(source) ? source : '^(?:' + source + ')$';
   }
+  // Pattern safety policy: a pattern must be at most 200 characters, nest at
+  // most 10 groups, and must not repeat a group many times (*, +, {n,} or
+  // {n,m} with m of 10 or more) when the group holds another quantifier (for
+  // example (a+)+) or alternatives that can start with the same character (for
+  // example (a|ab)+). Such patterns can backtrack catastrophically.
+  const MAX_PATTERN_LENGTH = 200;
+  const MAX_GROUP_DEPTH = 10;
+  function safetySet() { return { any: false, chars: new Set(), classes: new Set() }; }
+  function charSet(ch) { const set = safetySet(); set.chars.add(ch); return set; }
+  function anySet() { const set = safetySet(); set.any = true; return set; }
+  function mergeSet(target, source) {
+    target.any = target.any || source.any;
+    source.chars.forEach(ch => target.chars.add(ch));
+    source.classes.forEach(cls => target.classes.add(cls));
+    return target;
+  }
+  function classMatches(classId, ch) {
+    if (classId === 'd') return ch >= '0' && ch <= '9';
+    if (classId === 'w') return /[A-Za-z0-9_]/.test(ch);
+    return /\s/.test(ch);
+  }
+  function setsOverlap(a, b) {
+    if (a.any || b.any) return true;
+    for (const ch of a.chars) {
+      if (b.chars.has(ch)) return true;
+      for (const cls of b.classes) if (classMatches(cls, ch)) return true;
+    }
+    for (const ch of b.chars) {
+      for (const cls of a.classes) if (classMatches(cls, ch)) return true;
+    }
+    for (const ca of a.classes) {
+      for (const cb of b.classes) {
+        if (ca === cb || (ca === 'd' && cb === 'w') || (ca === 'w' && cb === 'd')) return true;
+      }
+    }
+    return false;
+  }
+  function analyzePattern(source) {
+    let index = 0;
+    let problem = null;
+    const setProblem = reason => { if (!problem) problem = reason; };
+    const emptySet = () => safetySet();
+    const atom = (first, nullable, hasQuantifier, branches) => ({ first, nullable, hasQuantifier: !!hasQuantifier, branches: branches || null });
+    function readQuantifier() {
+      const ch = source[index];
+      if (ch === '*' || ch === '+' || ch === '?') {
+        index++;
+        const quant = { min: ch === '+' ? 1 : 0, max: ch === '?' ? 1 : Infinity };
+        if (source[index] === '?') index++;
+        return quant;
+      }
+      if (ch !== '{') return null;
+      const match = /^\{(\d+)(,(\d*)?)?\}/.exec(source.slice(index));
+      if (!match) return null;
+      index += match[0].length;
+      const min = Number(match[1]);
+      const max = match[2] === undefined ? min : (match[3] === undefined || match[3] === '' ? Infinity : Number(match[3]));
+      if (source[index] === '?') index++;
+      return { min, max };
+    }
+    function readClass() {
+      index++;
+      let negated = false;
+      if (source[index] === '^') { negated = true; index++; }
+      const set = safetySet();
+      let firstChar = true;
+      while (index < source.length && (source[index] !== ']' || firstChar)) {
+        firstChar = false;
+        let ch = source[index++];
+        if (ch === '\\') {
+          const esc = source[index];
+          if (esc === undefined) break;
+          if (esc === 'd' || esc === 'w' || esc === 's') { index++; set.classes.add(esc); continue; }
+          if (esc === 'D' || esc === 'W' || esc === 'S') { index++; set.any = true; continue; }
+          if (esc === 'x' || esc === 'u') {
+            index++;
+            let hex;
+            if (esc === 'u' && source[index] === '{') { const end = source.indexOf('}', index); hex = source.slice(index + 1, end); index = end < 0 ? source.length : end + 1; }
+            else { const size = esc === 'x' ? 2 : 4; hex = source.slice(index, index + size); index += hex.length; }
+            const code = parseInt(hex, 16);
+            set.chars.add(isNaN(code) ? esc : String.fromCharCode(code));
+            continue;
+          }
+          index++;
+          ch = esc === 'n' ? '\n' : esc === 't' ? '\t' : esc === 'r' ? '\r' : esc;
+        }
+        if (source[index] === '-' && source[index + 1] !== undefined && source[index + 1] !== ']') {
+          index++;
+          let end = source[index++];
+          if (end === '\\') end = source[index++];
+          const from = ch.charCodeAt(0);
+          const to = String(end).charCodeAt(0);
+          if (to >= from && to - from <= 128) { for (let code = from; code <= to; code++) set.chars.add(String.fromCharCode(code)); }
+          else set.any = true;
+        } else {
+          set.chars.add(ch);
+        }
+      }
+      if (source[index] === ']') index++;
+      return negated ? anySet() : set;
+    }
+    function readEscape() {
+      const ch = source[index];
+      if (ch === undefined) return atom(charSet('\\'), false);
+      if (ch === 'b' || ch === 'B') { index++; return atom(emptySet(), true); }
+      if (ch === 'd' || ch === 'w' || ch === 's') { index++; const set = safetySet(); set.classes.add(ch); return atom(set, false); }
+      if (ch === 'D' || ch === 'W' || ch === 'S') { index++; return atom(anySet(), false); }
+      if (ch === 'x' || ch === 'u') {
+        index++;
+        let hex;
+        if (ch === 'u' && source[index] === '{') { const end = source.indexOf('}', index); hex = source.slice(index + 1, end); index = end < 0 ? source.length : end + 1; }
+        else { const size = ch === 'x' ? 2 : 4; hex = source.slice(index, index + size); index += hex.length; }
+        const code = parseInt(hex, 16);
+        return atom(charSet(isNaN(code) ? ch : String.fromCharCode(code)), false);
+      }
+      if (ch === 'p' || ch === 'P' || ch === 'k') {
+        index++;
+        if (source[index] === '{' || (ch === 'k' && source[index] === '<')) {
+          const closing = source[index] === '{' ? '}' : '>';
+          const end = source.indexOf(closing, index);
+          index = end < 0 ? source.length : end + 1;
+        }
+        return atom(anySet(), false);
+      }
+      if (ch >= '0' && ch <= '9') { index++; return atom(anySet(), false); }
+      index++;
+      return atom(charSet(ch === 'n' ? '\n' : ch === 't' ? '\t' : ch === 'r' ? '\r' : ch), false);
+    }
+    function parseAlternation(depth) {
+      if (depth > MAX_GROUP_DEPTH) setProblem('Pattern nests groups too deeply.');
+      const branches = [];
+      let current = { first: emptySet(), nullable: true, hasQuantifier: false };
+      let running = true;
+      while (index < source.length) {
+        const ch = source[index];
+        if (ch === ')') { index++; break; }
+        if (ch === '|') {
+          index++;
+          branches.push(current);
+          current = { first: emptySet(), nullable: true, hasQuantifier: false };
+          running = true;
+          continue;
+        }
+        const next = parseAtom(depth);
+        if (running) mergeSet(current.first, next.first);
+        running = running && next.nullable;
+        current.nullable = running;
+        current.hasQuantifier = current.hasQuantifier || next.hasQuantifier;
+      }
+      branches.push(current);
+      const result = { first: emptySet(), nullable: false, hasQuantifier: false, branches };
+      for (const branch of branches) {
+        mergeSet(result.first, branch.first);
+        result.nullable = result.nullable || branch.nullable;
+        result.hasQuantifier = result.hasQuantifier || branch.hasQuantifier;
+      }
+      return result;
+    }
+    function parseAtom(depth) {
+      const ch = source[index];
+      if (ch === '^' || ch === '$') { index++; return atom(emptySet(), true); }
+      let next;
+      if (ch === '(') {
+        index++;
+        let lookaround = false;
+        if (source.startsWith('?:', index)) index += 2;
+        else if (source.startsWith('?=', index) || source.startsWith('?!', index)) { index += 2; lookaround = true; }
+        else if (source.startsWith('?<=', index) || source.startsWith('?<!', index)) { index += 3; lookaround = true; }
+        else if (source.startsWith('?<', index)) { const close = source.indexOf('>', index + 2); index = close < 0 ? source.length : close + 1; }
+        const group = parseAlternation(depth + 1);
+        next = lookaround ? atom(emptySet(), true, group.hasQuantifier) : atom(group.first, group.nullable, group.hasQuantifier, group.branches);
+      } else if (ch === '[') {
+        next = atom(readClass(), false);
+      } else if (ch === '.') {
+        index++;
+        next = atom(anySet(), false);
+      } else if (ch === '\\') {
+        index++;
+        next = readEscape();
+      } else {
+        index++;
+        next = atom(charSet(ch), false);
+      }
+      const quant = readQuantifier();
+      if (!quant) return next;
+      const repeated = quant.max === Infinity || quant.max >= 10;
+      if (repeated && next.branches) {
+        if (next.hasQuantifier) setProblem('Nested quantifiers can cause very slow matching. Remove a repetition from the repeated group.');
+        const branches = next.branches;
+        for (let a = 0; a < branches.length; a++) {
+          if (branches[a].nullable) { setProblem('A repeated group contains an optional or empty branch, which can cause very slow matching.'); break; }
+          for (let b = a + 1; b < branches.length; b++) {
+            if (setsOverlap(branches[a].first, branches[b].first)) {
+              setProblem('Overlapping alternatives inside a repeated group can cause very slow matching. Make each alternative start with a different character.');
+              break;
+            }
+          }
+        }
+      }
+      return atom(next.first, next.nullable || quant.min === 0, true);
+    }
+    parseAlternation(0);
+    return problem;
+  }
+  function checkPatternSafety(pattern) {
+    const source = String(pattern == null ? '' : pattern);
+    if (source.length > MAX_PATTERN_LENGTH) return { safe: false, reason: 'Pattern must be 200 characters or fewer.' };
+    let problem = null;
+    try { problem = analyzePattern(source); }
+    catch (error) { problem = null; }
+    return problem ? { safe: false, reason: problem } : { safe: true, reason: '' };
+  }
   function validateField(element, value) {
     const props = isObject(element && element.props) ? element.props : {};
     const rules = isObject(props.validation) ? props.validation : {};
@@ -57,12 +269,14 @@ FF.Validation = (() => {
       if (rules.max !== undefined && number > Number(rules.max)) return fail(label + ' is above the maximum.');
     }
     const pattern = rules.pattern === undefined ? '' : String(rules.pattern);
-    if (typeof value === 'string' && pattern.length > 0 && pattern.length <= 200 && value.length <= 2000) {
-      try {
-        if (!new RegExp(anchorPattern(pattern)).test(value)) return fail(label + ' does not match the required format.');
-      } catch(error) {
-        return fail(label + ' has an invalid validation pattern.');
-      }
+    if (typeof value === 'string' && pattern.length > 0 && value.length <= 2000) {
+      if (pattern.length > 200) return fail(label + ' has an unsafe validation pattern. Pattern must be 200 characters or fewer.');
+      let regex;
+      try { regex = new RegExp(anchorPattern(pattern)); }
+      catch(error) { return fail(label + ' has an invalid validation pattern.'); }
+      const safety = checkPatternSafety(pattern);
+      if (!safety.safe) return fail(label + ' has an unsafe validation pattern. ' + safety.reason);
+      if (!regex.test(value)) return fail(label + ' does not match the required format.');
     }
     return { valid: true, message: '' };
   }
@@ -95,8 +309,12 @@ FF.Validation = (() => {
     const input=String(value==null?'':value);
     if(source.length>200) return {valid:false,error:'Pattern must be 200 characters or fewer.'};
     if(input.length>2000) return {valid:false,error:'Test value must be 2,000 characters or fewer.'};
-    try { return { valid: new RegExp(anchorPattern(source)).test(input), error: null }; }
+    let regex;
+    try { regex = new RegExp(anchorPattern(source)); }
     catch (error) { return { valid: false, error: error.message }; }
+    const safety = checkPatternSafety(source);
+    if (!safety.safe) return { valid: false, error: 'Unsafe pattern: ' + safety.reason, unsafe: true };
+    return { valid: regex.test(input), error: null };
   }
   function validateImport(data, options) {
     const strict=!!(options&&options.strict);
@@ -130,7 +348,13 @@ FF.Validation = (() => {
             if(validation.minLength!==undefined&&validation.maxLength!==undefined&&Number(validation.minLength)>Number(validation.maxLength)) errors.push('Element '+index+' minimum length cannot exceed its maximum length.');
             if(validation.pattern!==undefined) {
               if(typeof validation.pattern!=='string'||validation.pattern.length>200) errors.push('Element '+index+' pattern must be a string of at most 200 characters.');
-              else { try { new RegExp(validation.pattern); } catch(error) { errors.push('Element '+index+' has an invalid regular-expression pattern.'); } }
+              else {
+                try {
+                  new RegExp(validation.pattern);
+                  const safety = checkPatternSafety(validation.pattern);
+                  if (!safety.safe) errors.push('Element '+index+' has an unsafe regular-expression pattern. '+safety.reason);
+                } catch(error) { errors.push('Element '+index+' has an invalid regular-expression pattern.'); }
+              }
             }
           }
         }
@@ -151,5 +375,5 @@ FF.Validation = (() => {
     }
     return { valid: errors.length === 0, errors };
   }
-  return { validateField, evaluateRule, evaluateConditionalLogic, testRegex, validateImport, anchorPattern, FIELD_TYPES: TYPES };
+  return { validateField, evaluateRule, evaluateConditionalLogic, testRegex, validateImport, anchorPattern, checkPatternSafety, FIELD_TYPES: TYPES };
 })();
