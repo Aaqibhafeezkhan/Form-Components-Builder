@@ -34,7 +34,9 @@ FF.Export = (() => {
       else if (el.type === 'multi-select' || el.type === 'checkbox-group') {
         schema.type = 'array';
         schema.items = { type: 'string', enum: Array.isArray(p.options)?p.options:[] };
-      } else if (['dropdown','radio'].includes(el.type)) schema.enum = Array.isArray(p.options)?p.options:[];
+        if (p.required) schema.minItems = 1;
+      } else if (el.type === 'rating') schema.enum = ['1', '2', '3', '4', '5'];
+      else if (['dropdown','radio'].includes(el.type)) schema.enum = Array.isArray(p.options)?p.options:[];
       if (el.type==='email') schema.format='email';
       if (el.type==='url') schema.format='uri';
       if (el.type==='date') schema.format='date';
@@ -63,7 +65,9 @@ FF.Export = (() => {
     const {type,props={},id}=el;
     const label=escape(props.label||'');
     const ph=escape(props.placeholder||'');
-    const helper=props.helperText?'<p style="font-size:12px;color:var(--color-text-secondary);margin-top:4px">'+escape(props.helperText)+'</p>':'';
+    const helperId=escape('ff-helper:'+id);
+    const describedBy=props.helperText?' aria-describedby="'+helperId+'"':'';
+    const helper=props.helperText?'<p id="'+helperId+'" style="font-size:12px;color:var(--color-text-secondary);margin-top:4px">'+escape(props.helperText)+'</p>':'';
     const width=widthValue(props.width);
     const req=props.required?' required':'';
     const reqMark=props.required?'<span style="color:#EF4444">*</span>':'';
@@ -74,7 +78,8 @@ FF.Export = (() => {
     const minLength=validNumber(validation.minLength)?numberAttr('minlength',validation.minLength):'';
     const maxLength=validNumber(validation.maxLength)?numberAttr('maxlength',validation.maxLength):'';
     const rows=validNumber(props.rows)?Number(props.rows):4;
-    const common='id="'+escape(id)+'" name="'+escape(id)+'"';
+    const identity='id="'+escape(id)+'" name="'+escape(id)+'"';
+    const common=identity+describedBy;
     const wrap=inner=>'<div style="margin-bottom:16px;width:'+width+'%"><label for="'+escape(id)+'" style="display:block;font-weight:500;margin-bottom:4px;font-size:14px">'+label+' '+reqMark+'</label>'+inner+helper+'</div>';
     const style=' style="width:100%;padding:8px 12px;border:1px solid var(--color-input-border);border-radius:6px;font-size:14px;box-sizing:border-box"';
     if(['text','email','tel','url'].includes(type)) return wrap('<input type="'+type+'" '+common+' placeholder="'+ph+'"'+req+minLength+maxLength+patternAttr+style+'>');
@@ -85,21 +90,21 @@ FF.Export = (() => {
       return wrap('<select '+common+(type==='multi-select'?' multiple':'')+req+style+'>'+(type==='dropdown'?'<option value="">-- Select --</option>':'')+options+'</select>');
     }
     if(type==='radio') {
-      const radios=(Array.isArray(props.options)?props.options:[]).map((o,i)=>'<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="radio" name="'+escape(id)+'" value="'+escape(o)+'"'+(i===0&&props.required?req:'')+'> '+escape(o)+'</label>').join('');
+      const radios=(Array.isArray(props.options)?props.options:[]).map((o,i)=>'<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="radio" name="'+escape(id)+'" value="'+escape(o)+'"'+describedBy+(i===0&&props.required?req:'')+'> '+escape(o)+'</label>').join('');
       return wrap(radios);
     }
-    if(type==='checkbox') return '<div style="margin-bottom:16px;display:flex;align-items:center;gap:8px"><input type="checkbox" '+common+req+'><label for="'+escape(id)+'" style="font-size:14px">'+label+'</label></div>';
+    if(type==='checkbox') return '<div style="margin-bottom:16px;display:flex;align-items:center;gap:8px"><input type="checkbox" '+common+req+'><label for="'+escape(id)+'" style="font-size:14px">'+label+'</label></div>'+helper;
     if(type==='checkbox-group') {
-      const checks=(Array.isArray(props.options)?props.options:[]).map(o=>'<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="checkbox" name="'+escape(id)+'" value="'+escape(o)+'"> '+escape(o)+'</label>').join('');
+      const checks=(Array.isArray(props.options)?props.options:[]).map(o=>'<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="checkbox" name="'+escape(id)+'" value="'+escape(o)+'"'+describedBy+'> '+escape(o)+'</label>').join('');
       return wrap('<div data-required-group="'+(props.required?'true':'false')+'">'+checks+'</div>');
     }
     if(type==='date'||type==='time'||type==='file') return wrap('<input type="'+type+'" '+common+req+' style="font-size:14px">');
-    if(type==='toggle') return '<div style="margin-bottom:16px;display:flex;align-items:center;gap:12px"><input type="checkbox" '+common+' role="switch"'+req+'><label for="'+escape(id)+'" style="font-size:14px;font-weight:500">'+label+'</label></div>';
-    if(type==='rating') return wrap('<div style="display:flex;gap:8px">'+[1,2,3,4,5].map(n=>'<label style="cursor:pointer;font-size:24px"><input type="radio" name="'+escape(id)+'" value="'+n+'" style="position:absolute;opacity:0"> &#9733;</label>').join('')+'</div>');
+    if(type==='toggle') return '<div style="margin-bottom:16px;display:flex;align-items:center;gap:12px"><input type="checkbox" '+common+' role="switch"'+req+'><label for="'+escape(id)+'" style="font-size:14px;font-weight:500">'+label+'</label></div>'+helper;
+    if(type==='rating') return wrap('<div style="display:flex;gap:8px">'+[1,2,3,4,5].map(n=>'<label style="cursor:pointer;font-size:24px"><input type="radio" name="'+escape(id)+'" value="'+n+'"'+describedBy+' style="position:absolute;opacity:0"> &#9733;</label>').join('')+'</div>');
     if(type==='divider') return '<hr style="margin:16px 0;border:none;border-top:1px solid var(--color-divider)">';
     if(type==='section-header') return '<h3 style="font-size:18px;font-weight:600;margin:24px 0 8px">'+label+'</h3>';
     if(type==='rich-text') return '<div style="font-size:14px;color:var(--color-text-body);margin-bottom:16px">'+label+'</div>';
-    if(type==='hidden') return '<input type="hidden" '+common+' value="'+escape(props.defaultValue==null?'':props.defaultValue)+'">';
+    if(type==='hidden') return '<input type="hidden" '+identity+' value="'+escape(props.defaultValue==null?'':props.defaultValue)+'">';
     if(type==='signature') return wrap('<canvas '+common+' width="400" height="120" style="border:1px solid var(--color-input-border);border-radius:6px;cursor:crosshair;display:block"></canvas>');
     return '';
   }
