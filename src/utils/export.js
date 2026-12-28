@@ -276,8 +276,16 @@ FF.Export = (() => {
       const req=p.required?' required={true}':'';
       const labelLine='<label htmlFor='+q(id)+'>'+q(String(label)+(p.required?' *':''))+'</label>';
       const helperLine=helper?'<p className="helper">'+q(helper)+'</p>':'';
-      if(['text','email','tel','url','number'].includes(el.type)) return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="'+el.type+'" id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+req+' />\n        '+helperLine+'\n      </div>';
-      if(el.type==='textarea') return '      <div className="field-wrap">\n        '+labelLine+'\n        <textarea id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+' rows={4}'+req+' />\n        '+helperLine+'\n      </div>';
+      const validation=p.validation&&typeof p.validation==='object'?p.validation:{};
+      const minAttr=validNumber(validation.min)?' min={'+Number(validation.min)+'}':'';
+      const maxAttr=validNumber(validation.max)?' max={'+Number(validation.max)+'}':'';
+      const minLengthAttr=validNumber(validation.minLength)?' minLength={'+Number(validation.minLength)+'}':'';
+      const maxLengthAttr=validNumber(validation.maxLength)?' maxLength={'+Number(validation.maxLength)+'}':'';
+      const patternValue=validPattern(validation.pattern);
+      const patternAttr=patternValue?' pattern='+q(patternValue):'';
+      if(['text','email','tel','url'].includes(el.type)) return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="'+el.type+'" id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+req+minLengthAttr+maxLengthAttr+patternAttr+' />\n        '+helperLine+'\n      </div>';
+      if(el.type==='number') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="number" id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+req+minAttr+maxAttr+' />\n        '+helperLine+'\n      </div>';
+      if(el.type==='textarea') return '      <div className="field-wrap">\n        '+labelLine+'\n        <textarea id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+' rows={4}'+req+minLengthAttr+maxLengthAttr+' />\n        '+helperLine+'\n      </div>';
       if(el.type==='dropdown') {
         const opts=(Array.isArray(p.options)?p.options:[]).map(o=>'          <option value='+q(o)+'>{'+JSON.stringify(String(o)).replace(/\//g,'\\u002f')+'}</option>').join('\n');
         return '      <div className="field-wrap">\n        '+labelLine+'\n        <select id='+q(id)+' name='+q(id)+req+'>\n          <option value="">-- Select --</option>\n'+opts+'\n        </select>\n      </div>';
