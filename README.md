@@ -72,7 +72,7 @@ The browser smoke test uses Playwright, which is not a runtime dependency. See [
 
 - Form data and saved templates remain in the current browser.
 - Preview submission is local only and does not send responses to a server.
-- The exported HTML renders fields only; it does not include validation rules, conditional logic or steps. It carries the selected theme (Default, Dark, Minimal or Corporate) as inline CSS, so the file stays self-contained.
+- The exported HTML includes browser validation attributes and applies conditional logic (show, hide, require and disable actions with AND/OR rules) through an inline script. Multi-step flows are not included. It carries the selected theme (Default, Dark, Minimal or Corporate) as inline CSS, so the file stays self-contained.
 - React JSX export supports a subset of field types.
 - The redirect URL setting is stored and validated but is not executed.
 - QR generation is limited to about 2.9 KB; use the JSON download for larger forms.
