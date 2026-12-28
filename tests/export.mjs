@@ -92,6 +92,42 @@ test('JSON Schema constrains rating fields to values 1 through 5',()=>{
  assert.deepEqual(Array.from(schema.properties.choice.enum),['Yes','No']);
 });
 
+test('JSON Schema requires at least one item for required array fields',()=>{
+ const state=makeState('Choices','Pick');
+ state.elements=[
+  {id:'req-multi',type:'multi-select',props:{label:'Req Multi',required:true,options:['A','B'],validation:{}}},
+  {id:'opt-multi',type:'multi-select',props:{label:'Opt Multi',required:false,options:['A','B'],validation:{}}},
+  {id:'req-group',type:'checkbox-group',props:{label:'Req Group',required:true,options:['X','Y'],validation:{}}},
+  {id:'opt-group',type:'checkbox-group',props:{label:'Opt Group',options:['X','Y'],validation:{}}}
+ ];
+ const schema=JSON.parse(FF.Export.buildJsonSchema(state));
+ const accepts=(id,value)=>{
+  const field=schema.properties[id];
+  if(value===undefined) return !schema.required.includes(id);
+  if(!Array.isArray(value)) return false;
+  if(field.minItems!==undefined && value.length<field.minItems) return false;
+  return value.every(item=>typeof item===field.items.type && field.items.enum.includes(item));
+ };
+ for(const id of ['req-multi','req-group']) {
+  assert.equal(schema.properties[id].minItems,1);
+  assert.equal(schema.required.includes(id),true);
+  assert.equal(accepts(id,undefined),false);
+  assert.equal(accepts(id,[]),false);
+ }
+ assert.equal(accepts('req-multi',['A']),true);
+ assert.equal(accepts('req-group',['X']),true);
+ assert.deepEqual(Array.from(schema.properties['req-multi'].items.enum),['A','B']);
+ assert.deepEqual(Array.from(schema.properties['req-group'].items.enum),['X','Y']);
+ for(const id of ['opt-multi','opt-group']) {
+  assert.equal(schema.properties[id].minItems,undefined);
+  assert.equal(schema.required.includes(id),false);
+  assert.equal(accepts(id,undefined),true);
+  assert.equal(accepts(id,[]),true);
+ }
+ assert.equal(accepts('opt-multi',['B']),true);
+ assert.equal(accepts('opt-group',['Y']),true);
+});
+
 test('React JSX keeps native validation enabled and requires radio groups',()=>{
  const jsx=FF.Export.buildReactJsx({formConfig:{title:'Survey'},elements:[{id:'choice',type:'radio',props:{label:'Choice',required:true,options:['One','Two']}}]});
  assert.doesNotMatch(jsx,/noValidate/);
@@ -132,4 +168,22 @@ test('themed HTML exports are self-contained',()=>{
   assert.doesNotMatch(html,/themes\.css|theme-(dark|minimal|corporate|default)/);
   assert.equal((html.match(/<style>/g)||[]).length,1);
  }
+});
+
+test('HTML export associates helper text with text, select and textarea controls', () => {
+  const state = makeState('Descriptions', 'Field');
+  state.elements = [
+    { id: 'name', type: 'text', props: { helperText: 'Full <name>' } },
+    { id: 'choice', type: 'dropdown', props: { helperText: 'Choose one' } },
+    { id: 'notes', type: 'textarea', props: { helperText: 'Optional details' } },
+    { id: 'empty', type: 'text', props: { helperText: '' } },
+  ];
+  const html = FF.Export.buildHtml(state);
+  assert.match(html, /<input[^>]*id="name"[^>]*aria-describedby="ff-helper:name"/);
+  assert.match(html, /<select[^>]*id="choice"[^>]*aria-describedby="ff-helper:choice"/);
+  assert.match(html, /<textarea[^>]*id="notes"[^>]*aria-describedby="ff-helper:notes"/);
+  assert.match(html, /<p id="ff-helper:name"[^>]*>Full &lt;name&gt;<\/p>/);
+  assert.match(html, /<p id="ff-helper:choice"[^>]*>Choose one<\/p>/);
+  assert.match(html, /<p id="ff-helper:notes"[^>]*>Optional details<\/p>/);
+  assert.doesNotMatch(html, /ff-helper:empty/);
 });
