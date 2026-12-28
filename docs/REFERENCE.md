@@ -35,6 +35,8 @@ Each element contains `id`, `type`, `order`, `props`, `conditionalLogic` and `me
 
 Validation properties include `minLength`, `maxLength`, `pattern`, `min`, `max` and `customMessage`. Conditional rules use a field ID, an operator (`equals`, `not_equals`, `contains`, `is_empty`, `is_not_empty`), a value and an action (`show`, `hide`, `require`, `disable`). Rules combine with `AND` or `OR`.
 
+`pattern` uses the HTML pattern matching contract: the complete value must match the JavaScript regular expression. Preview validation, the regex pattern tester, exported HTML `pattern` attributes and JSON Schema `pattern` values all apply full-value matching (anchored as `^(?:pattern)$` when the pattern is not already anchored). Explicitly anchored patterns such as `^[A-Z]+$` keep their meaning. Invalid patterns fail preview validation and are omitted from exported HTML attributes and JSON Schema.
+
 ## Themes
 
 The supported themes are `default`, `dark`, `minimal` and `corporate`.

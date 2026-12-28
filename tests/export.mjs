@@ -230,3 +230,28 @@ test('JSON Schema converts finite numeric defaults to numbers and omits invalid 
   assert.strictEqual(schema.properties['date-string'].default, '2026-12-28');
   assert.equal(schema.properties['date-string'].format, 'date');
 });
+
+test('HTML export and JSON Schema use the full-value pattern contract',()=>{
+ const state=makeState('Patterns','ZIP');
+ state.elements[0].props.validation.pattern='[0-9]{5}';
+ const schema=JSON.parse(FF.Export.buildJsonSchema(state));
+ assert.equal(schema.properties['field-1'].pattern,'^(?:[0-9]{5})$');
+ const html=FF.Export.buildHtml(state);
+ assert.ok(html.includes('pattern="^(?:[0-9]{5})$"'));
+ const matches=value=>new RegExp(schema.properties['field-1'].pattern).test(value);
+ assert.equal(matches('12345'),true);
+ for(const value of [' 12345','12345 ','123456','x12345']) assert.equal(matches(value),false,value);
+});
+test('anchored patterns keep their form and invalid patterns are omitted from HTML and schema',()=>{
+ const state=makeState('Anchored','Code');
+ state.elements[0].props.validation.pattern='^[A-Z]+$';
+ const html=FF.Export.buildHtml(state);
+ const schema=JSON.parse(FF.Export.buildJsonSchema(state));
+ assert.equal(schema.properties['field-1'].pattern,'^[A-Z]+$');
+ assert.ok(html.includes('pattern="^[A-Z]+$"'));
+ state.elements[0].props.validation.pattern='[';
+ const invalidHtml=FF.Export.buildHtml(state);
+ const invalidSchema=JSON.parse(FF.Export.buildJsonSchema(state));
+ assert.equal(invalidSchema.properties['field-1'].pattern,undefined);
+ assert.equal(/pattern="/.test(invalidHtml),false);
+});
