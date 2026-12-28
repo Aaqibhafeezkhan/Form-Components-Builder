@@ -5,6 +5,30 @@ FF.Validation = (() => {
   const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const isEmpty = value => value === undefined || value === null || value === '' || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0);
   const stringWithin = (object,key,max) => object[key] === undefined || (typeof object[key] === 'string' && object[key].length <= max);
+  function isFullyAnchored(source) {
+    if (!source.startsWith('^') || !source.endsWith('$')) return false;
+    let backslashes = 0;
+    for (let i = source.length - 2; i >= 0 && source[i] === '\\'; i--) backslashes++;
+    if (backslashes % 2 === 1) return false;
+    let depth = 0;
+    let inClass = false;
+    for (let i = 0; i < source.length; i++) {
+      const ch = source[i];
+      if (ch === '\\') { i++; continue; }
+      if (inClass) { if (ch === ']') inClass = false; continue; }
+      if (ch === '[') { inClass = true; continue; }
+      if (ch === '(') depth++;
+      else if (ch === ')' && depth > 0) depth--;
+      else if (ch === '|' && depth === 0) return false;
+    }
+    return true;
+  }
+  // Pattern contract: the complete value must match, like the HTML pattern
+  // attribute and JSON Schema patterns anchored to the whole value.
+  function anchorPattern(pattern) {
+    const source = String(pattern == null ? '' : pattern);
+    return isFullyAnchored(source) ? source : '^(?:' + source + ')$';
+  }
   function validateField(element, value) {
     const props = isObject(element && element.props) ? element.props : {};
     const rules = isObject(props.validation) ? props.validation : {};
@@ -32,9 +56,10 @@ FF.Validation = (() => {
       if (rules.min !== undefined && number < Number(rules.min)) return fail(label + ' is below the minimum.');
       if (rules.max !== undefined && number > Number(rules.max)) return fail(label + ' is above the maximum.');
     }
-    if (typeof value === 'string' && rules.pattern !== undefined && String(rules.pattern).length <= 200 && value.length <= 2000) {
+    const pattern = rules.pattern === undefined ? '' : String(rules.pattern);
+    if (typeof value === 'string' && pattern.length > 0 && pattern.length <= 200 && value.length <= 2000) {
       try {
-        if (!new RegExp(rules.pattern).test(value)) return fail(label + ' does not match the required format.');
+        if (!new RegExp(anchorPattern(pattern)).test(value)) return fail(label + ' does not match the required format.');
       } catch(error) {
         return fail(label + ' has an invalid validation pattern.');
       }
@@ -70,7 +95,7 @@ FF.Validation = (() => {
     const input=String(value==null?'':value);
     if(source.length>200) return {valid:false,error:'Pattern must be 200 characters or fewer.'};
     if(input.length>2000) return {valid:false,error:'Test value must be 2,000 characters or fewer.'};
-    try { return { valid: new RegExp(source).test(input), error: null }; }
+    try { return { valid: new RegExp(anchorPattern(source)).test(input), error: null }; }
     catch (error) { return { valid: false, error: error.message }; }
   }
   function validateImport(data, options) {
@@ -126,5 +151,5 @@ FF.Validation = (() => {
     }
     return { valid: errors.length === 0, errors };
   }
-  return { validateField, evaluateRule, evaluateConditionalLogic, testRegex, validateImport, FIELD_TYPES: TYPES };
+  return { validateField, evaluateRule, evaluateConditionalLogic, testRegex, validateImport, anchorPattern, FIELD_TYPES: TYPES };
 })();

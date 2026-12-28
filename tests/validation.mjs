@@ -52,3 +52,31 @@ test('required text rejects whitespace and email and URL formats are validated',
  assert.equal(FF.Validation.validateField({type:'url',props:{label:'Website',validation:{}}},'not a url').valid,false);
  assert.equal(FF.Validation.validateField({type:'url',props:{label:'Website',validation:{}}},'https://example.com').valid,true);
 });
+
+test('pattern validation requires the whole value to match like HTML pattern',()=>{
+ const field={type:'text',props:{label:'ZIP',validation:{pattern:'[0-9]{5}'}}};
+ assert.equal(FF.Validation.validateField(field,'12345').valid,true);
+ for(const value of [' 12345','12345 ','123456','x12345','12345x','abc']) assert.equal(FF.Validation.validateField(field,value).valid,false,value);
+ assert.equal(FF.Validation.testRegex('[0-9]{5}','12345').valid,true);
+ assert.equal(FF.Validation.testRegex('[0-9]{5}',' 12345 ').valid,false);
+});
+test('anchored and alternation patterns keep full-value semantics',()=>{
+ const anchored={type:'text',props:{label:'Code',validation:{pattern:'^[A-Z]+$'}}};
+ assert.equal(FF.Validation.validateField(anchored,'HELLO').valid,true);
+ assert.equal(FF.Validation.validateField(anchored,'Hello').valid,false);
+ assert.equal(FF.Validation.validateField(anchored,'HELLO!').valid,false);
+ const alternatives={type:'text',props:{label:'Choice',validation:{pattern:'[0-9]{5}|[A-Z]{2}'}}};
+ for(const value of ['12345','AB']) assert.equal(FF.Validation.validateField(alternatives,value).valid,true,value);
+ for(const value of ['xAB','12345x','ABC']) assert.equal(FF.Validation.validateField(alternatives,value).valid,false,value);
+ const anchoredAlternatives={type:'text',props:{label:'Word',validation:{pattern:'^foo|bar$'}}};
+ for(const value of ['foo','bar']) assert.equal(FF.Validation.validateField(anchoredAlternatives,value).valid,true,value);
+ for(const value of ['foobar','xfoo','barx']) assert.equal(FF.Validation.validateField(anchoredAlternatives,value).valid,false,value);
+});
+test('invalid patterns keep their validation error',()=>{
+ const field={type:'text',props:{label:'Broken',validation:{pattern:'['}}};
+ const result=FF.Validation.validateField(field,'abc');
+ assert.equal(result.valid,false);
+ assert.match(result.message,/invalid validation pattern/i);
+ assert.equal(FF.Validation.anchorPattern('^[A-Z]+$'),'^[A-Z]+$');
+ assert.equal(FF.Validation.anchorPattern('[0-9]{5}'),'^(?:[0-9]{5})$');
+});

@@ -7,7 +7,7 @@ FF.Export = (() => {
   const validPattern=value=>{
     const pattern=String(value==null?'':value);
     if(!pattern||pattern.length>200) return '';
-    try { new RegExp(pattern); return pattern; } catch(error) { return ''; }
+    try { new RegExp(pattern); return FF.Validation.anchorPattern(pattern); } catch(error) { return ''; }
   };
   const widthValue=value=>[25,50,75,100].includes(Number(value))?Number(value):100;
 
@@ -44,7 +44,8 @@ FF.Export = (() => {
       const rules=p.validation||{};
       if(validNumber(rules.minLength)) schema.minLength=Number(rules.minLength);
       if(validNumber(rules.maxLength)) schema.maxLength=Number(rules.maxLength);
-      if(validPattern(rules.pattern)) schema.pattern=validPattern(rules.pattern);
+      const pattern=validPattern(rules.pattern);
+      if(pattern) schema.pattern=pattern;
       if(validNumber(rules.min)) schema.minimum=Number(rules.min);
       if(validNumber(rules.max)) schema.maximum=Number(rules.max);
       props[el.id] = schema;
