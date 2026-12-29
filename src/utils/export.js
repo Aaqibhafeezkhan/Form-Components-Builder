@@ -296,8 +296,8 @@ FF.Export = (() => {
         const radios=(Array.isArray(p.options)?p.options:[]).map((o,i)=>'          <label><input type="radio" name='+q(id)+' value='+q(o)+(i===0&&p.required?' required={true}':'')+' /> {'+JSON.stringify(String(o)).replace(/\//g,'\\u002f')+'}</label>').join('\n');
         return '      <div className="field-wrap">\n        <fieldset><legend>'+q(label)+'</legend>\n'+radios+'\n        </fieldset>\n      </div>';
       }
-      if(el.type==='date') return '      <div className="field-wrap">\n        '  +labelLine+'\n        <input type="date" id='+q(id)+' name='+q(id)+req+' />\n      </div>';
-if(el.type==='time'||el.type==='file') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="'+el.type+'" id='+q(id)+' name='+q(id)+req+' />'+(helperLine?'\n        '+helperLine:'')+'\n      </div>';
+      if(el.type==='date') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="date" id='+q(id)+' name='+q(id)+req+' />\n      </div>';
+   if(el.type==='time'||el.type==='file') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="'+el.type+'" id='+q(id)+' name='+q(id)+req+' />'+(helperLine?'\n        '+helperLine:'')+'\n      </div>';
       if(el.type==='divider') return '      <hr />';
       if(el.type==='section-header') return '      <h3>'+q(label)+'</h3>';
       if(el.type==='rich-text') return '      <p>'+q(label)+'</p>';
