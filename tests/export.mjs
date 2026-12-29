@@ -255,3 +255,84 @@ test('anchored patterns keep their form and invalid patterns are omitted from HT
  assert.equal(invalidSchema.properties['field-1'].pattern,undefined);
  assert.equal(/pattern="/.test(invalidHtml),false);
 });
+test('JSX export renders file and time inputs with escaping and omits unsupported attributes', () => {
+  const state = makeState('Uploads', 'Field');
+  state.elements = [
+    {
+      id: 'resume-upload',
+      type: 'file',
+      props: {
+        label: 'Upload {CV} / "PDF"',
+        helperText: 'Max <5MB> / PDF',
+        required: true,
+        value: 'secret.pdf',
+        defaultValue: 'C:\\secret.pdf',
+        placeholder: 'Choose {file}',
+        validation: { min: 1, max: 10, minLength: 2, maxLength: 50, pattern: '^[a-z]+$' },
+      },
+    },
+    {
+      id: 'optional-file',
+      type: 'file',
+      props: { label: 'Attachment', required: false },
+    },
+    {
+      id: 'meeting-time',
+      type: 'time',
+      props: {
+        label: 'Start {Time} / "IST"',
+        helperText: 'Use <24h> / format',
+        required: true,
+        value: '09:30',
+        defaultValue: '09:30',
+        placeholder: '09:00',
+        validation: { min: 0, max: 23, minLength: 5, maxLength: 5, pattern: '^[0-9:]+$' },
+      },
+    },
+    {
+      id: 'optional-time',
+      type: 'time',
+      props: { label: 'End Time', required: false },
+    },
+  ];
+
+  const jsx = FF.Export.buildReactJsx(state);
+  const inputFor = (id) => {
+    const match = jsx.match(new RegExp('<input[^>]*id=\\{"' + id + '"\\}[^>]*/>'));
+    assert.ok(match, 'input for ' + id + ' exists');
+    return match[0];
+  };
+
+  const resume = inputFor('resume-upload');
+  assert.match(resume, /type="file"/);
+  assert.match(resume, /name=\{"resume-upload"\}/);
+  assert.match(resume, /required=\{true\}/);
+  assert.doesNotMatch(resume, /\b(value|defaultValue|placeholder|min|max|minLength|maxLength|pattern)=/);
+  assert.equal(jsx.includes('secret.pdf'), false);
+  assert.equal(jsx.includes('Choose {file}'), false);
+  assert.ok(jsx.includes('<label htmlFor={"resume-upload"}>{"Upload {CV} \\u002f \\"PDF\\" *"}</label>'));
+  assert.ok(jsx.includes('<p className="helper">{"Max <5MB> \\u002f PDF"}</p>'));
+
+  const optionalFile = inputFor('optional-file');
+  assert.match(optionalFile, /type="file"/);
+  assert.match(optionalFile, /name=\{"optional-file"\}/);
+  assert.doesNotMatch(optionalFile, /\b(required|value|defaultValue|placeholder)=/);
+  assert.ok(jsx.includes('<label htmlFor={"optional-file"}>{"Attachment"}</label>'));
+
+  const meetingTime = inputFor('meeting-time');
+  assert.match(meetingTime, /type="time"/);
+  assert.match(meetingTime, /name=\{"meeting-time"\}/);
+  assert.match(meetingTime, /required=\{true\}/);
+  assert.doesNotMatch(meetingTime, /\b(value|defaultValue|placeholder|min|max|minLength|maxLength|pattern)=/);
+  assert.equal(jsx.includes('09:00'), false);
+  assert.ok(jsx.includes('<label htmlFor={"meeting-time"}>{"Start {Time} \\u002f \\"IST\\" *"}</label>'));
+  assert.ok(jsx.includes('<p className="helper">{"Use <24h> \\u002f format"}</p>'));
+
+  const optionalTime = inputFor('optional-time');
+  assert.match(optionalTime, /type="time"/);
+  assert.match(optionalTime, /name=\{"optional-time"\}/);
+  assert.doesNotMatch(optionalTime, /\b(required|placeholder)=/);
+  assert.ok(jsx.includes('<label htmlFor={"optional-time"}>{"End Time"}</label>'));
+
+  assert.equal((jsx.match(/<p className="helper">/g) || []).length, 2);
+});
