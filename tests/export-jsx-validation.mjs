@@ -80,3 +80,98 @@ test('JSX export leaves other controls unchanged and keeps attributes typed', ()
   assert.doesNotMatch(jsx.match(/<select[^>]*>/)[0], /min=|max=/);
   assert.doesNotMatch(inputFor(jsx, 'when'), /min=|max=/);
 });
+
+
+test('JSX export renders accessible toggle switches with escaped content and boolean defaults', () => {
+  const jsx = FF.Export.buildReactJsx(stateWith([
+    {id:'required-toggle',type:'toggle',props:{label:'Accept <Terms> & "Conditions"',helperText:'Read <carefully> & agree',required:true,defaultValue:true}},
+    {id:'optional-toggle',type:'toggle',props:{label:'Optional',required:false,defaultValue:false}}
+  ]));
+  const required = inputFor(jsx, 'required-toggle');
+  assert.match(required, /type="checkbox"/);
+  assert.match(required, /role="switch"/);
+  assert.match(required, /name=\{"required-toggle"\}/);
+  assert.match(required, /defaultChecked=\{true\}/);
+  assert.match(required, /required=\{true\}/);
+  assert.ok(jsx.includes('<label htmlFor='+FF.Safe.jsxString('required-toggle')+'>'+FF.Safe.jsxString('Accept <Terms> & "Conditions" *')+'</label>'));
+  assert.ok(jsx.includes(FF.Safe.jsxString('Read <carefully> & agree')));
+  const optional = inputFor(jsx, 'optional-toggle');
+  assert.match(optional, /defaultChecked=\{false\}/);
+  assert.doesNotMatch(optional, /required=/);
+});
+
+test('JSX export renders rating and slider fields with accessible labels, defaults and valid bounds', () => {
+  const jsx = FF.Export.buildReactJsx(stateWith([
+    {id:'rating',type:'rating',props:{label:'Score <overall>',helperText:'Choose one',required:true,defaultValue:'4'}},
+    {id:'slider',type:'slider',props:{label:'Satisfaction',helperText:'Range',required:true,defaultValue:0,validation:{min:0,max:10}}},
+    {id:'bad-bounds',type:'slider',props:{label:'Unbounded',validation:{min:'bad',max:Infinity}}}
+  ]));
+  const rating = jsx.slice(jsx.indexOf('<fieldset className="field-wrap rating-field"'), jsx.indexOf('</fieldset>', jsx.indexOf('<fieldset className="field-wrap rating-field"')) + 11);
+  assert.match(rating, /<legend>\{"Score <overall> \*"\}<\/legend>/);
+  for (const value of ['1','2','3','4','5']) assert.ok(rating.includes('value={"'+value+'"}'));
+  assert.match(rating, /value=\{"4"\} defaultChecked=\{true\}/);
+  assert.match(rating, /required=\{true\}/);
+  assert.ok(rating.includes('{"Choose one"}'));
+
+  const slider = inputFor(jsx, 'slider');
+  assert.match(slider, /type="range"/);
+  assert.match(slider, /min=\{0\}/);
+  assert.match(slider, /max=\{10\}/);
+  assert.match(slider, /defaultValue=\{0\}/);
+  assert.match(slider, /required=\{true\}/);
+  const invalid = inputFor(jsx, 'bad-bounds');
+  assert.doesNotMatch(invalid, /min=|max=/);
+});
+
+test('JSX export renders multi-select and checkbox groups with Unicode options and required semantics', () => {
+  const jsx = FF.Export.buildReactJsx(stateWith([
+    {id:'topics',type:'multi-select',props:{label:'Topics',helperText:'Select several',required:true,options:['Café','東京','<Other>'],defaultValue:['Café','東京']}},
+    {id:'empty-multi',type:'multi-select',props:{label:'No choices',options:[]}},
+    {id:'channels',type:'checkbox-group',props:{label:'Channels',helperText:'Choose any',required:true,options:['Email','SMS & <Push>'],defaultValue:['SMS & <Push>']}},
+    {id:'optional-group',type:'checkbox-group',props:{label:'Optional group',required:false,options:['A','B']}},
+    {id:'empty-group',type:'checkbox-group',props:{label:'Empty group',required:true,options:[]}}
+  ]));
+  const multi = jsx.slice(jsx.indexOf('<select id={"topics"}'), jsx.indexOf('</select>', jsx.indexOf('<select id={"topics"}')) + 9);
+  assert.match(multi, /multiple=\{true\}/);
+  assert.match(multi, /defaultValue=\{\["Café","東京"\]\}/);
+  assert.ok(multi.includes('{"東京"}'));
+  assert.ok(multi.includes('{"<Other>"}'));
+  assert.match(multi, /required=\{true\}/);
+  assert.match(jsx, /data-required-group="true" aria-required=\{true\}/);
+  assert.ok(jsx.includes('value={"SMS & <Push>"} defaultChecked={true}'));
+  assert.match(jsx, /data-required-group="false" aria-required=\{false\}/);
+  assert.match(jsx, /<fieldset className="field-wrap" data-required-group="true"[^>]*>\n        <legend>\{"Empty group \*"\}<\/legend>\n\n/);
+  assert.match(jsx, /querySelectorAll\('\[data-required-group="true"\]'\)/);
+  assert.match(jsx, /setCustomValidity/);
+  assert.match(jsx, /const nativeValid = e\.currentTarget\.reportValidity\(\);/);
+  assert.match(jsx, /if \(!groupsValid \|\| !nativeValid\) return;/);
+});
+
+test('JSX export preserves defaults across supported native control families without controlled values', () => {
+  const jsx = FF.Export.buildReactJsx(stateWith([
+    {id:'text',type:'text',props:{label:'Text',defaultValue:'<Hello> "world" & more'}},
+    {id:'number',type:'number',props:{label:'Number',defaultValue:0}},
+    {id:'empty-number',type:'number',props:{label:'Empty number',defaultValue:''}},
+    {id:'date',type:'date',props:{label:'Date',defaultValue:'2026-12-28'}},
+    {id:'textarea',type:'textarea',props:{label:'Notes',defaultValue:'line one\nline "two" & <three>'}},
+    {id:'dropdown',type:'dropdown',props:{label:'Choice',defaultValue:'A & B',options:['A & B','Other']}},
+    {id:'checkbox-on',type:'checkbox',props:{label:'Checked',defaultValue:true}},
+    {id:'checkbox-off',type:'checkbox',props:{label:'Unchecked',defaultValue:false}},
+    {id:'radio',type:'radio',props:{label:'Radio',defaultValue:'Two',options:['One','Two']}},
+    {id:'no-default',type:'text',props:{label:'Unset'}}
+  ]));
+  assert.ok(inputFor(jsx, 'text').includes('defaultValue='+FF.Safe.jsxString('<Hello> "world" & more')));
+  assert.match(inputFor(jsx, 'number'), /defaultValue=\{0\}/);
+  assert.match(inputFor(jsx, 'empty-number'), /defaultValue=\{""\}/);
+  assert.match(inputFor(jsx, 'date'), /type="date"[^>]*defaultValue=\{"2026-12-28"\}/);
+  const textarea = jsx.match(/<textarea[^>]*id=\{"textarea"\}[^>]*>/);
+  assert.ok(textarea);
+  assert.ok(jsx.includes('<select id='+FF.Safe.jsxString('dropdown')+' name='+FF.Safe.jsxString('dropdown')+' defaultValue='+FF.Safe.jsxString('A & B')));
+  assert.ok(textarea[0].includes('defaultValue='+FF.Safe.jsxString('line one\nline "two" & <three>')));
+  assert.match(inputFor(jsx, 'checkbox-on'), /defaultChecked=\{true\}/);
+  assert.match(inputFor(jsx, 'checkbox-off'), /defaultChecked=\{false\}/);
+  assert.match(jsx, /name=\{"radio"\} value=\{"Two"\} defaultChecked=\{true\}/);
+  assert.doesNotMatch(inputFor(jsx, 'no-default'), /defaultValue=|value=/);
+  assert.doesNotMatch(inputFor(jsx, 'text'), / value=/);
+  assert.doesNotMatch(jsx, /noValidate/);
+});

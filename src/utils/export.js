@@ -271,12 +271,15 @@ FF.Export = (() => {
     const {formConfig,elements}=state;
     const cfg=formConfig||{};
     const q=FF.Safe.jsxString;
+    const jsxArray=value=>'{'+JSON.stringify(value).replace(/\//g,'\\u002f')+'}';
     const fieldJsx=(Array.isArray(elements)?elements:[]).map(el=>{
       if(!el||!FF.Safe.isSafeId(el.id)) return '';
       const p=el.props||{},id=el.id,label=p.label||'',ph=p.placeholder||'',helper=p.helperText||'';
       const req=p.required?' required={true}':'';
       const labelLine='<label htmlFor='+q(id)+'>'+q(String(label)+(p.required?' *':''))+'</label>';
-      const helperLine=helper?'<p className="helper">'+q(helper)+'</p>':'';
+      const helperId='ff-helper-'+id;
+      const helperLine=helper?'<p id='+q(helperId)+' className="helper">'+q(helper)+'</p>':'';
+      const describedBy=helper?' aria-describedby='+q(helperId):'';
       const validation=p.validation&&typeof p.validation==='object'?p.validation:{};
       const minAttr=validNumber(validation.min)?' min={'+Number(validation.min)+'}':'';
       const maxAttr=validNumber(validation.max)?' max={'+Number(validation.max)+'}':'';
@@ -284,20 +287,59 @@ FF.Export = (() => {
       const maxLengthAttr=validNumber(validation.maxLength)?' maxLength={'+Number(validation.maxLength)+'}':'';
       const patternValue=validPattern(validation.pattern);
       const patternAttr=patternValue?' pattern='+q(patternValue):'';
-      if(['text','email','tel','url'].includes(el.type)) return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="'+el.type+'" id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+req+minLengthAttr+maxLengthAttr+patternAttr+' />\n        '+helperLine+'\n      </div>';
-      if(el.type==='number') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="number" id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+req+minAttr+maxAttr+' />\n        '+helperLine+'\n      </div>';
-      if(el.type==='textarea') return '      <div className="field-wrap">\n        '+labelLine+'\n        <textarea id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+' rows={4}'+req+minLengthAttr+maxLengthAttr+' />\n        '+helperLine+'\n      </div>';
+      const hasDefault=p.defaultValue!==undefined&&p.defaultValue!==null;
+      const defaultValueAttr=hasDefault?' defaultValue='+q(p.defaultValue):'';
+      const numericDefaultIsValid=hasDefault&&(p.defaultValue===''||
+        (typeof p.defaultValue==='number'&&Number.isFinite(p.defaultValue))||
+        (typeof p.defaultValue==='string'&&p.defaultValue.trim()!==''&&Number.isFinite(Number(p.defaultValue))));
+      const numericDefaultAttr=numericDefaultIsValid
+        ?(typeof p.defaultValue==='number'?' defaultValue={'+String(p.defaultValue)+'}':' defaultValue='+q(p.defaultValue))
+        :'';
+      const checkedDefaultAttr=typeof p.defaultValue==='boolean'?' defaultChecked={'+String(p.defaultValue)+'}':'';
+      if(['text','email','tel','url'].includes(el.type)) return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="'+el.type+'" id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+defaultValueAttr+req+minLengthAttr+maxLengthAttr+patternAttr+' />\n        '+helperLine+'\n      </div>';
+      if(el.type==='number') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="number" id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+numericDefaultAttr+req+minAttr+maxAttr+' />\n        '+helperLine+'\n      </div>';
+      if(el.type==='slider') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="range" id='+q(id)+' name='+q(id)+numericDefaultAttr+minAttr+maxAttr+req+describedBy+' />\n        '+helperLine+'\n      </div>';
+      if(el.type==='textarea') return '      <div className="field-wrap">\n        '+labelLine+'\n        <textarea id='+q(id)+' name='+q(id)+' placeholder='+q(ph)+defaultValueAttr+' rows={4}'+req+minLengthAttr+maxLengthAttr+' />\n        '+helperLine+'\n      </div>';
       if(el.type==='dropdown') {
         const opts=(Array.isArray(p.options)?p.options:[]).map(o=>'          <option value='+q(o)+'>{'+JSON.stringify(String(o)).replace(/\//g,'\\u002f')+'}</option>').join('\n');
-        return '      <div className="field-wrap">\n        '+labelLine+'\n        <select id='+q(id)+' name='+q(id)+req+'>\n          <option value="">-- Select --</option>\n'+opts+'\n        </select>\n      </div>';
+        return '      <div className="field-wrap">\n        '+labelLine+'\n        <select id='+q(id)+' name='+q(id)+defaultValueAttr+req+'>\n          <option value="">-- Select --</option>\n'+opts+'\n        </select>\n        '+helperLine+'\n      </div>';
       }
-      if(el.type==='checkbox') return '      <div className="field-wrap field-wrap--check">\n        <input type="checkbox" id='+q(id)+' name='+q(id)+req+' />\n        <label htmlFor='+q(id)+'>'+q(label)+'</label>\n      </div>';
+      if(el.type==='multi-select') {
+        const options=Array.isArray(p.options)?p.options:[];
+        const opts=options.map(o=>'          <option value='+q(o)+'>{'+JSON.stringify(String(o)).replace(/\//g,'\\u002f')+'}</option>').join('\n');
+        const selected=Array.isArray(p.defaultValue)?' defaultValue='+jsxArray(p.defaultValue.map(String)):'';
+        return '      <div className="field-wrap">\n        '+labelLine+'\n        <select id='+q(id)+' name='+q(id)+' multiple={true}'+selected+req+describedBy+'>\n'+opts+'\n        </select>\n        '+helperLine+'\n      </div>';
+      }
+      if(el.type==='checkbox') return '      <div className="field-wrap field-wrap--check">\n        <input type="checkbox" id='+q(id)+' name='+q(id)+checkedDefaultAttr+req+' />\n        <label htmlFor='+q(id)+'>'+q(label)+'</label>\n        '+helperLine+'\n      </div>';
+      if(el.type==='toggle') return '      <div className="field-wrap field-wrap--check">\n        <input type="checkbox" role="switch" id='+q(id)+' name='+q(id)+checkedDefaultAttr+req+describedBy+' />\n        <label htmlFor='+q(id)+'>'+q(String(label)+(p.required?' *':''))+'</label>\n        '+helperLine+'\n      </div>';
+      if(el.type==='checkbox-group') {
+        const options=Array.isArray(p.options)?p.options:[];
+        const selected=Array.isArray(p.defaultValue)?p.defaultValue.map(String):[];
+        const checks=options.map((option,index)=>{
+          const optionId=id+'-option-'+(index+1);
+          const checked=selected.includes(String(option))?' defaultChecked={true}':'';
+          return '          <div className="field-option"><input type="checkbox" id='+q(optionId)+' name='+q(id)+' value='+q(option)+checked+describedBy+' /><label htmlFor='+q(optionId)+'>'+q(option)+'</label></div>';
+        }).join('\n');
+        const required=p.required?'true':'false';
+        return '      <fieldset className="field-wrap" data-required-group="'+required+'" aria-required={'+required+'}'+describedBy+'>\n        <legend>'+q(String(label)+(p.required?' *':''))+'</legend>\n'+checks+'\n        '+helperLine+'\n      </fieldset>';
+      }
       if(el.type==='radio') {
-        const radios=(Array.isArray(p.options)?p.options:[]).map((o,i)=>'          <label><input type="radio" name='+q(id)+' value='+q(o)+(i===0&&p.required?' required={true}':'')+' /> {'+JSON.stringify(String(o)).replace(/\//g,'\\u002f')+'}</label>').join('\n');
-        return '      <div className="field-wrap">\n        <fieldset><legend>'+q(label)+'</legend>\n'+radios+'\n        </fieldset>\n      </div>';
+        const radios=(Array.isArray(p.options)?p.options:[]).map((o,i)=>{
+          const selected=hasDefault&&String(p.defaultValue)===String(o)?' defaultChecked={true}':'';
+          return '          <label><input type="radio" name='+q(id)+' value='+q(o)+selected+(i===0&&p.required?' required={true}':'')+' /> {'+JSON.stringify(String(o)).replace(/\//g,'\\u002f')+'}</label>';
+        }).join('\n');
+        return '      <div className="field-wrap">\n        <fieldset><legend>'+q(String(label)+(p.required?' *':''))+'</legend>\n'+radios+'\n        </fieldset>\n        '+helperLine+'\n      </div>';
       }
-      if(el.type==='date') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="date" id='+q(id)+' name='+q(id)+req+' />\n      </div>';
-   if(el.type==='time'||el.type==='file') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="'+el.type+'" id='+q(id)+' name='+q(id)+req+' />'+(helperLine?'\n        '+helperLine:'')+'\n      </div>';
+      if(el.type==='rating') {
+        const radios=[1,2,3,4,5].map((value,index)=>{
+          const optionId=id+'-rating-'+value;
+          const selected=hasDefault&&String(p.defaultValue)===String(value)?' defaultChecked={true}':'';
+          return '          <label htmlFor='+q(optionId)+'><input type="radio" id='+q(optionId)+' name='+q(id)+' value='+q(String(value))+selected+(index===0&&p.required?' required={true}':'')+' /> '+value+'</label>';
+        }).join('\n');
+        return '      <fieldset className="field-wrap rating-field" aria-required={'+(p.required?'true':'false')+'}'+describedBy+'>\n        <legend>'+q(String(label)+(p.required?' *':''))+'</legend>\n'+radios+'\n        '+helperLine+'\n      </fieldset>';
+      }
+      if(el.type==='date') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="date" id='+q(id)+' name='+q(id)+defaultValueAttr+req+describedBy+' />\n        '+helperLine+'\n      </div>';
+      if(el.type==='time'||el.type==='file') return '      <div className="field-wrap">\n        '+labelLine+'\n        <input type="'+el.type+'" id='+q(id)+' name='+q(id)+req+describedBy+' />'+(helperLine?'\n        '+helperLine:'')+'\n      </div>';
       if(el.type==='divider') return '      <hr />';
       if(el.type==='section-header') return '      <h3>'+q(label)+'</h3>';
       if(el.type==='rich-text') return '      <p>'+q(label)+'</p>';
@@ -307,7 +349,7 @@ FF.Export = (() => {
     if(!component) component='GeneratedForm';
     if(/^\d/.test(component)) component='Form'+component;
     if(!component.endsWith('Form')) component+='Form';
-    return 'import React, { useState } from "react";\n\nexport default function '+component+'() {\n  const [submitted, setSubmitted] = useState(false);\n\n  const handleSubmit = (e) => {\n    e.preventDefault();\n    setSubmitted(true);\n  };\n\n  if (submitted) {\n    return <div className="success">'+q(cfg.successMessage||'Thank you!')+'</div>;\n  }\n\n  return (\n    <form onSubmit={handleSubmit}>\n      <h2>'+q(cfg.title||'')+'</h2>\n      '+(cfg.description?'<p className="form-desc">'+q(cfg.description)+'</p>':'')+'\n'+fieldJsx+'\n      <button type="submit">'+q(cfg.submitLabel||'Submit')+'</button>\n    </form>\n  );\n}';
+    return 'import React, { useState } from "react";\n\nexport default function '+component+'() {\n  const [submitted, setSubmitted] = useState(false);\n\n  const handleSubmit = (e) => {\n    e.preventDefault();\n    const requiredGroups = Array.from(e.currentTarget.querySelectorAll(\'[data-required-group="true"]\'));\n    let groupsValid = true;\n    requiredGroups.forEach((group) => {\n      const checkboxes = Array.from(group.querySelectorAll(\'input[type="checkbox"]\'));\n      const valid = checkboxes.some((input) => input.checked);\n      if (checkboxes[0]) checkboxes[0].setCustomValidity(valid ? "" : "Select at least one option.");\n      if (!valid) groupsValid = false;\n    });\n    const nativeValid = e.currentTarget.reportValidity();\n    if (!groupsValid || !nativeValid) return;\n    setSubmitted(true);\n  };\n\n  if (submitted) {\n    return <div className="success">'+q(cfg.successMessage||'Thank you!')+'</div>;\n  }\n\n  return (\n    <form onSubmit={handleSubmit}>\n      <h2>'+q(cfg.title||'')+'</h2>\n      '+(cfg.description?'<p className="form-desc">'+q(cfg.description)+'</p>':'')+'\n'+fieldJsx+'\n      <button type="submit">'+q(cfg.submitLabel||'Submit')+'</button>\n    </form>\n  );\n}';
   }
 
   function buildFormJson(state) {

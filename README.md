@@ -73,7 +73,7 @@ The browser smoke test uses Playwright, which is not a runtime dependency. See [
 - Form data and saved templates remain in the current browser.
 - Preview submission is local only and does not send responses to a server.
 - The exported HTML includes browser validation attributes and applies conditional logic (show, hide, require and disable actions with AND/OR rules) through an inline script. Multi-step flows are not included. It carries the selected theme (Default, Dark, Minimal or Corporate) as inline CSS, so the file stays self-contained.
-- React JSX export supports a subset of field types.
+- React JSX export supports text, email, telephone, URL, number, date, textarea, dropdown, multi-select, checkbox, checkbox-group, toggle, radio, rating, slider, time and file controls. Supported native controls preserve configured default values; file and time inputs intentionally omit defaults.
 - The redirect URL setting is stored and validated but is not executed.
 - QR generation is limited to about 2.9 KB; use the JSON download for larger forms.
 - Regex patterns are checked before use. Patterns are limited to 200 characters and 10 nested groups. A group repeated many times (with `*`, `+`, `{n,}`, or `{n,m}` where m is 10 or more) must not hold another quantifier (such as `(a+)+`) or alternatives that start with the same character (such as `(a|ab)+`). Rejected patterns get a message that says how to rewrite them.
