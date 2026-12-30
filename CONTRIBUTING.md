@@ -57,7 +57,7 @@ Do not include credentials, real form submissions, private user data, or unredac
 
 The existing GitHub Pages workflow is manual-only. It does not run on pushes or pull requests. To publish the current `main` branch, open **Actions → Build and deploy to GitHub Pages → Run workflow**, select `main`, and start the workflow.
 
-The workflow prepares the static files from the repository root and deploys them to GitHub Pages. For local use, serve the repository root with a static file server.
+The workflow prepares `_site/` from `index.html`, `styles/`, `src/`, and `sample-contact-form.json`, then uploads and deploys that Pages artifact in one job. It does not run tests or install browser automation during publishing. After the manual run succeeds, verify the live GitHub Pages URL and check the editor, preview, and export flows. For local use, serve the repository root with a static file server.
 
 ## Community policies
 
