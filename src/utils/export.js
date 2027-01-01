@@ -115,18 +115,55 @@ FF.Export = (() => {
         if (!checkboxes[0]) return;
         const wrap = group.closest("[data-ff-field]");
         const required = group.dataset.ffRequired === "true" || (group.dataset.ffRequired === undefined && group.dataset.requiredGroup === "true");
-        const inactive = !required || (wrap && (wrap.hidden || wrap.style.display === "none")) || checkboxes.every(input => input.disabled);
-        if (inactive) {
+        const hiddenOrDisabled = (wrap && (wrap.hidden || wrap.style.display === "none")) || checkboxes.every(input => input.disabled);
+        if (hiddenOrDisabled) {
           checkboxes[0].setCustomValidity("");
           return;
         }
-        checkboxes[0].setCustomValidity(checkboxes.some(input => input.checked) ? "" : "Select at least one option.");
+        const count = checkboxes.filter(input => input.checked).length;
+        const minAttr = group.dataset.minSelections;
+        const maxAttr = group.dataset.maxSelections;
+        const min = minAttr !== undefined && minAttr !== "" ? Number(minAttr) : undefined;
+        const max = maxAttr !== undefined && maxAttr !== "" ? Number(maxAttr) : undefined;
+        if (min !== undefined && max !== undefined && min > max) {
+          checkboxes[0].setCustomValidity("Minimum selections cannot exceed maximum selections.");
+        } else if (required && count === 0) {
+          checkboxes[0].setCustomValidity("Select at least one option.");
+        } else if (min !== undefined && (count > 0 || min > 0) && count < min) {
+          checkboxes[0].setCustomValidity("Select at least " + min + " option" + (min === 1 ? "" : "s") + ".");
+        } else if (max !== undefined && count > max) {
+          checkboxes[0].setCustomValidity("Select at most " + max + " option" + (max === 1 ? "" : "s") + ".");
+        } else {
+          checkboxes[0].setCustomValidity("");
+        }
+      });
+      form.querySelectorAll("select[multiple][data-min-selections], select[multiple][data-max-selections]").forEach(select => {
+        const wrap = select.closest("[data-ff-field]");
+        const hiddenOrDisabled = (wrap && (wrap.hidden || wrap.style.display === "none")) || select.disabled;
+        if (hiddenOrDisabled) {
+          select.setCustomValidity("");
+          return;
+        }
+        const count = Array.from(select.selectedOptions || []).length;
+        const minAttr = select.dataset.minSelections;
+        const maxAttr = select.dataset.maxSelections;
+        const min = minAttr !== undefined && minAttr !== "" ? Number(minAttr) : undefined;
+        const max = maxAttr !== undefined && maxAttr !== "" ? Number(maxAttr) : undefined;
+        if (min !== undefined && max !== undefined && min > max) {
+          select.setCustomValidity("Minimum selections cannot exceed maximum selections.");
+        } else if (min !== undefined && count < min) {
+          select.setCustomValidity("Select at least " + min + " option" + (min === 1 ? "" : "s") + ".");
+        } else if (max !== undefined && count > max) {
+          select.setCustomValidity("Select at most " + max + " option" + (max === 1 ? "" : "s") + ".");
+        } else {
+          select.setCustomValidity("");
+        }
       });
     };
     form.addEventListener("input", applyConditionalLogic);
     form.addEventListener("change", event => {
       applyConditionalLogic();
-      if (event.target.closest("[data-required-group]")) validateRequiredGroups();
+      if (event.target.closest("[data-required-group]") || event.target.matches("select[multiple]")) validateRequiredGroups();
     });
     applyConditionalLogic();
     validateRequiredGroups();
@@ -165,7 +202,12 @@ FF.Export = (() => {
       else if (el.type === 'multi-select' || el.type === 'checkbox-group') {
         schema.type = 'array';
         schema.items = { type: 'string', enum: Array.isArray(p.options)?p.options:[] };
-        if (p.required) schema.minItems = 1;
+        const choiceRules=p.validation||{};
+        const minChoice=validNumber(choiceRules.min)?Number(choiceRules.min):undefined;
+        const maxChoice=validNumber(choiceRules.max)?Number(choiceRules.max):undefined;
+        if (minChoice!==undefined) schema.minItems=p.required?Math.max(1,minChoice):minChoice;
+        else if (p.required) schema.minItems = 1;
+        if (maxChoice!==undefined) schema.maxItems=maxChoice;
       } else if (el.type === 'rating') schema.enum = ['1', '2', '3', '4', '5'];
       else if (['dropdown','radio'].includes(el.type)) schema.enum = Array.isArray(p.options)?p.options:[];
       if (el.type==='email') schema.format='email';
@@ -177,8 +219,10 @@ FF.Export = (() => {
       if(validNumber(rules.maxLength)) schema.maxLength=Number(rules.maxLength);
       const pattern=validPattern(rules.pattern);
       if(pattern) schema.pattern=pattern;
-      if(validNumber(rules.min)) schema.minimum=Number(rules.min);
-      if(validNumber(rules.max)) schema.maximum=Number(rules.max);
+      if(el.type!=='multi-select'&&el.type!=='checkbox-group') {
+        if(validNumber(rules.min)) schema.minimum=Number(rules.min);
+        if(validNumber(rules.max)) schema.maximum=Number(rules.max);
+      }
       props[el.id] = schema;
       if (p.required) required.push(el.id);
     });
@@ -219,7 +263,8 @@ FF.Export = (() => {
     if(type==='number'||type==='slider') return wrap('<input type="'+(type==='slider'?'range':'number')+'" '+common+' placeholder="'+ph+'"'+min+max+req+patternAttr+style+'>');
     if(type==='dropdown'||type==='multi-select') {
       const options=(Array.isArray(props.options)?props.options:[]).map(o=>'<option value="'+escape(o)+'">'+escape(o)+'</option>').join('');
-      return wrap('<select '+common+(type==='multi-select'?' multiple':'')+req+style+'>'+(type==='dropdown'?'<option value="">-- Select --</option>':'')+options+'</select>');
+      const selConstraints=type==='multi-select'?numberAttr('data-min-selections',validation.min)+numberAttr('data-max-selections',validation.max):'';
+      return wrap('<select '+common+(type==='multi-select'?' multiple':'')+selConstraints+req+style+'>'+(type==='dropdown'?'<option value="">-- Select --</option>':'')+options+'</select>');
     }
     if(type==='radio') {
       const radios=(Array.isArray(props.options)?props.options:[]).map((o,i)=>'<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="radio" name="'+escape(id)+'" value="'+escape(o)+'"'+describedBy+(i===0&&props.required?req:'')+'> '+escape(o)+'</label>').join('');
@@ -228,7 +273,8 @@ FF.Export = (() => {
     if(type==='checkbox') return '<div style="margin-bottom:16px;display:flex;align-items:center;gap:8px"><input type="checkbox" '+common+req+'><label for="'+escape(id)+'" style="font-size:14px">'+label+'</label></div>'+helper;
     if(type==='checkbox-group') {
       const checks=(Array.isArray(props.options)?props.options:[]).map(o=>'<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><input type="checkbox" name="'+escape(id)+'" value="'+escape(o)+'"'+describedBy+'> '+escape(o)+'</label>').join('');
-      return wrap('<div data-required-group="'+(props.required?'true':'false')+'">'+checks+'</div>');
+      const groupConstraints=numberAttr('data-min-selections',validation.min)+numberAttr('data-max-selections',validation.max);
+      return wrap('<div data-required-group="'+(props.required?'true':'false')+'"'+groupConstraints+'>'+checks+'</div>');
     }
     if(type==='date'||type==='time'||type==='file') return wrap('<input type="'+type+'" '+common+req+' style="font-size:14px">');
     if(type==='toggle') return '<div style="margin-bottom:16px;display:flex;align-items:center;gap:12px"><input type="checkbox" '+common+' role="switch"'+req+'><label for="'+escape(id)+'" style="font-size:14px;font-weight:500">'+label+'</label></div>'+helper;

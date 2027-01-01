@@ -113,3 +113,17 @@ test('invalid patterns keep their validation error',()=>{
  assert.equal(FF.Validation.anchorPattern('^[A-Z]+$'),'^[A-Z]+$');
  assert.equal(FF.Validation.anchorPattern('[0-9]{5}'),'^(?:[0-9]{5})$');
 });
+
+test('multi-select and checkbox-group enforce min and max selection counts',()=>{
+ for(const type of ['multi-select','checkbox-group']){
+  const field={type,props:{label:'Choices',options:['A','B','C','D'],validation:{min:2,max:3}}};
+  assert.equal(FF.Validation.validateField(field,[]).valid,false);
+  assert.equal(FF.Validation.validateField(field,['A']).valid,false);
+  assert.equal(FF.Validation.validateField(field,['A','B']).valid,true);
+  assert.equal(FF.Validation.validateField(field,['A','B','C']).valid,true);
+  assert.equal(FF.Validation.validateField(field,['A','B','C','D']).valid,false);
+  const inverted={type,props:{label:'Choices',options:['A','B'],validation:{min:3,max:1}}};
+  assert.equal(FF.Validation.validateField(inverted,['A','B']).valid,false);
+  assert.match(FF.Validation.validateField(inverted,['A','B']).message,/cannot exceed/);
+ }
+});

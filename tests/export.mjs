@@ -128,6 +128,28 @@ test('JSON Schema requires at least one item for required array fields',()=>{
  assert.equal(accepts('opt-group',['Y']),true);
 });
 
+test('JSON Schema and HTML export preserve min/max selections for choice groups',()=>{
+ const state=makeState('Limits','Pick');
+ state.elements=[
+  {id:'ms',type:'multi-select',props:{label:'MS',options:['A','B','C'],validation:{min:1,max:2}}},
+  {id:'cg',type:'checkbox-group',props:{label:'CG',options:['X','Y','Z'],validation:{min:2,max:3}}}
+ ];
+ const schema=JSON.parse(FF.Export.buildJsonSchema(state));
+ assert.equal(schema.properties.ms.minItems,1);
+ assert.equal(schema.properties.ms.maxItems,2);
+ assert.equal(schema.properties.ms.minimum,undefined);
+ assert.equal(schema.properties.ms.maximum,undefined);
+ assert.equal(schema.properties.cg.minItems,2);
+ assert.equal(schema.properties.cg.maxItems,3);
+ const html=FF.Export.buildHtml(state);
+ assert.match(html,/select[^>]*multiple[^>]*data-min-selections="1"[^>]*data-max-selections="2"/);
+ assert.match(html,/data-required-group="false"[^>]*data-min-selections="2"[^>]*data-max-selections="3"/);
+ assert.match(html,/data-min-selections/);
+ const formJson=JSON.parse(FF.Export.buildFormJson(state));
+ assert.deepEqual(formJson.elements[0].props.validation,{min:1,max:2});
+ assert.deepEqual(formJson.elements[1].props.validation,{min:2,max:3});
+});
+
 test('React JSX keeps native validation enabled and requires radio groups',()=>{
  const jsx=FF.Export.buildReactJsx({formConfig:{title:'Survey'},elements:[{id:'choice',type:'radio',props:{label:'Choice',required:true,options:['One','Two']}}]});
  assert.doesNotMatch(jsx,/noValidate/);
