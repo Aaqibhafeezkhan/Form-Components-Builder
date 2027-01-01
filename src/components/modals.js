@@ -122,14 +122,15 @@ FF.Modals = (() => {
     if (!body) return;
     const state = FF.appState;
 
-    const tabs = ['JSON Schema', 'Form JSON', 'HTML', 'React JSX'];
+    const tabs = ['JSON Schema', 'Sample Submission', 'Form JSON', 'HTML', 'React JSX'];
     let activeTab = 'JSON Schema';
 
     function getCode(tab) {
-      if (tab === 'JSON Schema')  return FF.Export.buildJsonSchema(state);
-      if (tab === 'Form JSON')    return FF.Export.buildFormJson(state);
-      if (tab === 'HTML')         return FF.Export.buildHtml(state);
-      if (tab === 'React JSX')    return FF.Export.buildReactJsx(state);
+      if (tab === 'JSON Schema')       return FF.Export.buildJsonSchema(state);
+      if (tab === 'Sample Submission') return FF.Export.buildSampleSubmission(state);
+      if (tab === 'Form JSON')         return FF.Export.buildFormJson(state);
+      if (tab === 'HTML')              return FF.Export.buildHtml(state);
+      if (tab === 'React JSX')         return FF.Export.buildReactJsx(state);
       return '';
     }
 
@@ -177,7 +178,7 @@ FF.Modals = (() => {
       });
 
       document.getElementById('btn-export-download')?.addEventListener('click', () => {
-        const extMap = { 'JSON Schema': '.schema.json', 'Form JSON': '.form.json', 'HTML': '.html', 'React JSX': '.jsx' };
+        const extMap = { 'JSON Schema': '.schema.json', 'Sample Submission': '.sample-submission.json', 'Form JSON': '.form.json', 'HTML': '.html', 'React JSX': '.jsx' };
         const ext = extMap[activeTab] || '.txt';
         const filename = (state.formConfig.title || 'form').replace(/[^a-z0-9]/gi, '-').toLowerCase() + ext;
         const blob = new Blob([code], { type: 'text/plain' });

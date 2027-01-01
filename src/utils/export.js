@@ -361,5 +361,113 @@ FF.Export = (() => {
       version: FF.SCHEMA_VERSION,
     }, null, 2);
   }
-  return {buildJsonSchema,buildHtml,buildReactJsx,buildFormJson};
+  function sampleFieldValue(el) {
+    const p = el.props || {};
+    const rules = p.validation && typeof p.validation === 'object' ? p.validation : {};
+    const options = Array.isArray(p.options) ? p.options.map(String) : [];
+    const hasDefault = p.defaultValue !== undefined && p.defaultValue !== null && p.defaultValue !== '';
+
+    const fitText = (fallback) => {
+      let value = hasDefault ? String(p.defaultValue) : fallback;
+      const minLen = validNumber(rules.minLength) ? Math.max(0, Math.floor(Number(rules.minLength))) : undefined;
+      const maxLen = validNumber(rules.maxLength) ? Math.max(0, Math.floor(Number(rules.maxLength))) : undefined;
+      if (minLen !== undefined && value.length < minLen) value = value.padEnd(minLen, 'x');
+      if (maxLen !== undefined && value.length > maxLen) value = value.slice(0, maxLen);
+      return value;
+    };
+
+    if (el.type === 'number' || el.type === 'slider') {
+      if (hasDefault && validNumber(p.defaultValue)) return Number(p.defaultValue);
+      const hasMin = validNumber(rules.min);
+      const hasMax = validNumber(rules.max);
+      if (hasMin && hasMax) return Number(((Number(rules.min) + Number(rules.max)) / 2).toFixed(2));
+      if (hasMin) return Number(rules.min);
+      if (hasMax) return Math.min(42, Number(rules.max));
+      return 42;
+    }
+    if (el.type === 'checkbox' || el.type === 'toggle') {
+      return typeof p.defaultValue === 'boolean' ? p.defaultValue : true;
+    }
+    if (el.type === 'multi-select' || el.type === 'checkbox-group') {
+      if (Array.isArray(p.defaultValue)) return p.defaultValue.map(String);
+      const min = validNumber(rules.min) ? Math.max(0, Math.floor(Number(rules.min))) : (p.required ? 1 : 1);
+      const max = validNumber(rules.max) ? Math.max(0, Math.floor(Number(rules.max))) : undefined;
+      let count = Math.min(options.length, min);
+      if (max !== undefined) count = Math.min(count, max);
+      if (count === 0 && p.required && options.length > 0 && max !== 0) count = 1;
+      return options.slice(0, count);
+    }
+    if (el.type === 'dropdown' || el.type === 'radio') {
+      if (hasDefault && (!options.length || options.includes(String(p.defaultValue)))) return String(p.defaultValue);
+      return options.length ? options[0] : 'sample-option';
+    }
+    if (el.type === 'rating') {
+      return hasDefault && ['1', '2', '3', '4', '5'].includes(String(p.defaultValue)) ? String(p.defaultValue) : '5';
+    }
+    if (el.type === 'email') return hasDefault ? String(p.defaultValue) : 'user@example.com';
+    if (el.type === 'tel') return hasDefault ? String(p.defaultValue) : '+1-555-0100';
+    if (el.type === 'url') return hasDefault ? String(p.defaultValue) : 'https://example.com';
+    if (el.type === 'date') return hasDefault ? String(p.defaultValue) : '2026-01-15';
+    if (el.type === 'time') return hasDefault ? String(p.defaultValue) : '09:30';
+    if (el.type === 'file') return 'sample-file.txt';
+    if (el.type === 'textarea') return fitText('Sample message');
+    return fitText('Sample text');
+  }
+
+  function evaluateSampleRule(rule, values) {
+    if (!rule || !CONDITIONAL_OPS.has(rule.operator)) return false;
+    const current = values[rule.field];
+    const empty = current === undefined || current === null || current === ''
+      || (typeof current === 'string' && current.trim() === '')
+      || (Array.isArray(current) && current.length === 0);
+    if (rule.operator === 'is_empty') return empty;
+    if (rule.operator === 'is_not_empty') return !empty;
+    if (rule.operator === 'contains' && Array.isArray(current)) return current.map(String).includes(String(rule.value));
+    if (rule.operator === 'contains') return String(current == null ? '' : current).includes(String(rule.value));
+    if (rule.operator === 'equals') return String(current) === String(rule.value);
+    if (rule.operator === 'not_equals') return String(current) !== String(rule.value);
+    return false;
+  }
+
+  function buildSampleSubmission(state) {
+    const formConfig = (state && state.formConfig) || {};
+    const elements = Array.isArray(state && state.elements) ? state.elements : [];
+    const candidates = elements.filter(
+      el => el && FF.Safe.isSafeId(el.id) && !['divider', 'section-header', 'rich-text'].includes(el.type)
+    );
+    const seedValues = {};
+    candidates.forEach(el => {
+      seedValues[el.id] = sampleFieldValue(el);
+    });
+
+    const submission = {};
+    const conditionalFields = {};
+    candidates.forEach(el => {
+      const config = getConditionalConfig(el);
+      if (!config) {
+        submission[el.id] = seedValues[el.id];
+        return;
+      }
+      const matches = config.operator === 'OR'
+        ? config.rules.some(rule => evaluateSampleRule(rule, seedValues))
+        : config.rules.every(rule => evaluateSampleRule(rule, seedValues));
+      const visible = config.action === 'show' ? matches : (config.action === 'hide' ? !matches : true);
+      const disabled = config.action === 'disable' ? matches : false;
+      const required = config.action === 'require' ? (matches || config.baseRequired) : config.baseRequired;
+      const included = visible && !disabled;
+      conditionalFields[el.id] = { action: config.action, visible, disabled, required, included };
+      if (included) submission[el.id] = seedValues[el.id];
+    });
+
+    const payload = {
+      _sample: true,
+      _note: 'Synthetic sample submission generated from the current form definition. Hidden and disabled conditional fields are omitted from submission.',
+      title: String(formConfig.title || ''),
+      submission,
+    };
+    if (Object.keys(conditionalFields).length) payload.conditionalFields = conditionalFields;
+    return JSON.stringify(payload, null, 2);
+  }
+
+  return {buildJsonSchema,buildSampleSubmission,buildHtml,buildReactJsx,buildFormJson};
 })();
