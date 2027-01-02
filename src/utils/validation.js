@@ -248,6 +248,22 @@ FF.Validation = (() => {
     const fail = message => ({ valid: false, message: rules.customMessage || message });
     const booleanField = ['checkbox','toggle'].includes(element && element.type);
     const checked = value === true || value === 1 || value === 'true';
+    const choiceGroup = ['multi-select','checkbox-group'].includes(element && element.type);
+    if (choiceGroup) {
+      const selected = Array.isArray(value) ? value : (isEmpty(value) ? [] : [value]);
+      const hasMin = rules.min !== undefined && rules.min !== null && rules.min !== '';
+      const hasMax = rules.max !== undefined && rules.max !== null && rules.max !== '';
+      const min = hasMin ? Number(rules.min) : undefined;
+      const max = hasMax ? Number(rules.max) : undefined;
+      if (min !== undefined && (!Number.isFinite(min) || min < 0)) return fail(label + ' minimum selections must be a non-negative number.');
+      if (max !== undefined && (!Number.isFinite(max) || max < 0)) return fail(label + ' maximum selections must be a non-negative number.');
+      if (min !== undefined && max !== undefined && min > max) return fail(label + ' minimum selections cannot exceed its maximum.');
+      if (props.required && selected.length === 0) return fail(label + ' is required.');
+      if (selected.length === 0 && !(min !== undefined && min > 0)) return { valid: true, message: '' };
+      if (min !== undefined && selected.length < min) return fail(label + ' requires at least ' + min + ' selection' + (min === 1 ? '' : 's') + '.');
+      if (max !== undefined && selected.length > max) return fail(label + ' allows at most ' + max + ' selection' + (max === 1 ? '' : 's') + '.');
+      return { valid: true, message: '' };
+    }
     if (props.required && (isEmpty(value) || (booleanField && !checked))) return fail(label + ' is required.');
     if (isEmpty(value)) return { valid: true, message: '' };
     if (element.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim())) return fail(label + ' must be a valid email address.');
